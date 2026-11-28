@@ -17,6 +17,7 @@ from backend.agents.nodes.sql_agent import after_sql, sql_agent_node
 from backend.agents.nodes.web import web_search_node
 from backend.agents.nodes.writer import writer_node
 from backend.agents.state import AgentState
+from backend.observability.metrics import timed_node
 
 
 def _make_route(deps: AgentDeps):
@@ -33,17 +34,21 @@ def _make_route(deps: AgentDeps):
 
 def build_graph(deps: AgentDeps, checkpointer=None):
     g = StateGraph(AgentState)
-    g.add_node("router", partial(router_node, deps=deps))
-    g.add_node("rewriter", partial(rewriter_node, deps=deps))
-    g.add_node("retriever", partial(retriever_node, deps=deps))
-    g.add_node("grader", partial(grader_node, deps=deps))
-    g.add_node("bump_retry", partial(bump_retry_node, deps=deps))
-    g.add_node("web_search", partial(web_search_node, deps=deps))
-    g.add_node("writer", partial(writer_node, deps=deps))
-    g.add_node("critic", partial(critic_node, deps=deps))
-    g.add_node("refuse", partial(refuse_node, deps=deps))
-    g.add_node("sql_agent", partial(sql_agent_node, deps=deps))
-    g.add_node("approval", partial(approval_node, deps=deps))
+
+    def node(name, fn):
+        g.add_node(name, timed_node(name, partial(fn, deps=deps)))
+
+    node("router", router_node)
+    node("rewriter", rewriter_node)
+    node("retriever", retriever_node)
+    node("grader", grader_node)
+    node("bump_retry", bump_retry_node)
+    node("web_search", web_search_node)
+    node("writer", writer_node)
+    node("critic", critic_node)
+    node("refuse", refuse_node)
+    node("sql_agent", sql_agent_node)
+    node("approval", approval_node)
 
     g.add_edge(START, "router")
     g.add_conditional_edges(

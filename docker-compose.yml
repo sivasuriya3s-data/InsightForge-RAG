@@ -69,7 +69,7 @@ services:
       retries: 5
 
   searxng:
-    image: searxng/searxng:latest
+    image: searxng/searxng@sha256:cf1291dbfb8f21585ebbaeb2665d5ecd10431c62cbbcf6503301f362a9c3f6db
     environment:
       SEARXNG_SECRET: ${SEARXNG_SECRET:?set in .env}
     volumes:
@@ -109,7 +109,7 @@ services:
       retries: 10
 
   minio:
-    image: cgr.dev/chainguard/minio:latest
+    image: cgr.dev/chainguard/minio@sha256:37919418497f2f8ac6ef5c18760fcd01d1c8f2d17d36723fae0cb2fae67d8093
     entrypoint: sh
     command: -c 'mkdir -p /data/langfuse && minio server /data --console-address ":9001"'
     environment:
@@ -154,6 +154,15 @@ services:
       <<: *langfuse-env
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?set in .env}
+      LANGFUSE_INIT_ORG_ID: insightforge
+      LANGFUSE_INIT_ORG_NAME: InsightForge
+      LANGFUSE_INIT_PROJECT_ID: insightforge
+      LANGFUSE_INIT_PROJECT_NAME: InsightForge
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?set in .env}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?set in .env}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_ADMIN_EMAIL:-admin@insightforge.local}
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:?set in .env}
     depends_on:
       langfuse-worker: { condition: service_healthy }
     healthcheck:
@@ -182,6 +191,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in .env}
     volumes:
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     depends_on:
       prometheus: { condition: service_healthy }
@@ -197,6 +207,8 @@ services:
       context: .
       dockerfile: docker/backend.Dockerfile
     ports: ["8000:8000"]
+    volumes:
+      - model_cache:/root/.cache  # HF/Docling/LLM Guard model downloads persist
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_USER: ${POSTGRES_USER:-insightforge}
@@ -208,8 +220,10 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
       SEARXNG_URL: http://searxng:8080
       LANGFUSE_HOST: http://langfuse-web:3000
-      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
-      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?set in .env}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?set in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3002,http://127.0.0.1:3002}
+      MCP_SERVERS: ${MCP_SERVERS:-{}}
     depends_on:
       postgres: { condition: service_healthy }
       qdrant: { condition: service_healthy }
@@ -221,7 +235,8 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 12
+      start_period: 30s
 
   frontend:
     build:
@@ -238,6 +253,7 @@ services:
       retries: 5
 
 volumes:
+  model_cache:
   pg_data:
   qdrant_data:
   valkey_data:

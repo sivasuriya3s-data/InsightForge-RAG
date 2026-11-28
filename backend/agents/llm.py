@@ -1,7 +1,10 @@
 """Thin LLM interface so nodes and baselines can be tested with a fake."""
 
 import re
+import time
 from typing import Protocol
+
+from backend.observability.metrics import LLM_CALLS, LLM_SECONDS
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
@@ -29,8 +32,16 @@ class OllamaLLM:
         self._callbacks = callbacks or []
 
     def invoke(self, system: str, user: str) -> str:
-        msg = self._chat.invoke(
-            [("system", system), ("human", user)], config={"callbacks": self._callbacks}
-        )
+        start = time.perf_counter()
+        try:
+            msg = self._chat.invoke(
+                [("system", system), ("human", user)], config={"callbacks": self._callbacks}
+            )
+        except Exception:
+            LLM_CALLS.labels("error").inc()
+            raise
+        finally:
+            LLM_SECONDS.observe(time.perf_counter() - start)
+        LLM_CALLS.labels("ok").inc()
         content = msg.content if isinstance(msg.content, str) else str(msg.content)
         return strip_think(content)

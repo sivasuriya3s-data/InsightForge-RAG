@@ -14,6 +14,7 @@ from backend.ingestion.csv_loader import PostgresTableStore
 from backend.ingestion.parser import SUPPORTED_EXTENSIONS, UnsupportedFileType
 from backend.ingestion.pipeline import IngestionPipeline
 from backend.ingestion.repository import PostgresDocumentRepository
+from backend.observability.metrics import INGEST_CHUNKS
 
 router = APIRouter()
 
@@ -50,5 +51,6 @@ async def ingest(
             result = await run_in_threadpool(pipeline.ingest_file, dest, name)
         except UnsupportedFileType as exc:
             raise HTTPException(415, str(exc)) from exc
+    INGEST_CHUNKS.inc(result.n_chunks)
     await run_in_threadpool(cache.clear)  # new knowledge invalidates cached answers
     return IngestResponse(**asdict(result))

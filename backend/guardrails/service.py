@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from backend.guardrails.injection import InjectionScanner
 from backend.guardrails.pii import PIIMasker
 from backend.ingestion.models import Chunk
+from backend.observability.metrics import GUARD_EVENTS
 
 
 class PromptInjectionDetected(ValueError):
@@ -34,6 +35,7 @@ class Guardrails:
     def check_query(self, question: str) -> GuardedQuery:
         scan = self.scanner.scan(question)
         if scan.flagged:
+            GUARD_EVENTS.labels("query_injection_blocked").inc()
             raise PromptInjectionDetected(scan.reason)
         masked = self.masker.mask(question)
         return GuardedQuery(masked.text, masked.entities)
@@ -45,10 +47,12 @@ class Guardrails:
         for c in chunks:
             if self.scanner.scan(c.text).flagged:
                 dropped += 1
+                GUARD_EVENTS.labels("chunk_injection_dropped").inc()
                 continue
             m = self.masker.mask(c.text)
             if m.changed:
                 masked += 1
+                GUARD_EVENTS.labels("chunk_pii_masked").inc()
             kept.append(
                 Chunk(m.text, len(kept), c.page_start, c.page_end, c.section, c.kind)
             )

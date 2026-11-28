@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://ollama:11434"
     ollama_model: str = "qwen3:4b"
 
+    warmup_models: bool = True  # load embedder/reranker/guardrail models in the background
+
     # Agent behaviour
     checkpointer: str = "postgres"  # "postgres" | "memory" (dev only; not durable)
     long_report_words: int = 250

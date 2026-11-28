@@ -1,0 +1,21 @@
+# Forgejo Actions (also runs on Gitea Actions / compatible runners).
+name: ci
+on: [push, pull_request]
+
+jobs:
+  backend:
+    runs-on: docker
+    container: python:3.12-slim
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v4
+      - run: pip install uv==0.5.11
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+
+  frontend:
+    runs-on: docker
+    container: node:22-alpine
+    steps:
+      - uses: https://data.forgejo.org/actions/checkout@v4
+      - run: cd frontend && npm ci && npm run typecheck && npm test && npm run build

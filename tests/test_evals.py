@@ -98,6 +98,7 @@ def test_run_agentic_uses_graph_state() -> None:
 
 # ---- scoring (ragas.evaluate stubbed; real judge needs an LLM) ----
 def test_score_records_aligns_scores_and_marks_failed_runs_nan(monkeypatch) -> None:
+    pytest.importorskip("ragas")
     recs = [
         RunRecord("a", ITEMS[0].question, "answer", ["ctx"]),
         RunRecord("b", ITEMS[1].question, "", [], error="boom"),

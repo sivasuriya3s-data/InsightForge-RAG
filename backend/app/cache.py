@@ -9,6 +9,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from backend.ingestion.embedder import Embedder
+from backend.observability.metrics import CACHE_LOOKUPS
 
 log = logging.getLogger(__name__)
 MAX_SCAN = 500  # newest entries compared per lookup (linear scan: fine for a few hundred)
@@ -92,9 +93,11 @@ class SemanticCache:
                 if sim > best_sim:
                     best, best_sim = entry, sim
             if best is not None and best_sim >= self.threshold:
+                CACHE_LOOKUPS.labels("hit").inc()
                 return {**best["payload"], "cache_similarity": round(best_sim, 4)}
         except Exception:  # noqa: BLE001
             log.warning("semantic cache lookup failed", exc_info=True)
+        CACHE_LOOKUPS.labels("miss").inc()
         return None
 
     def put(self, question: str, payload: dict[str, Any]) -> None:
