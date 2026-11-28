@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://qdrant:6333"
     qdrant_collection: str = "documents"
 
+    # Embeddings / chunking
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_dim: int = 1024
+    chunk_max_tokens: int = 700
+    chunk_overlap_tokens: int = 80
+
     # Valkey (semantic cache)
     valkey_url: str = "redis://valkey:6379/0"
 

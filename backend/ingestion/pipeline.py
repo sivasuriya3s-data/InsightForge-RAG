@@ -1,0 +1,44 @@
+import uuid
+from pathlib import Path
+
+from backend.ingestion.chunker import chunk_elements
+from backend.ingestion.embedder import Embedder
+from backend.ingestion.models import EmbeddedChunk, IngestResult
+from backend.ingestion.parser import parse_document
+from backend.ingestion.repository import DocumentRepository
+from backend.retrieval.qdrant_store import QdrantStore
+
+EMBED_BATCH = 16
+
+
+class IngestionPipeline:
+    def __init__(
+        self,
+        embedder: Embedder,
+        store: QdrantStore,
+        repo: DocumentRepository,
+        max_tokens: int = 700,
+        overlap_tokens: int = 80,
+    ):
+        self.embedder = embedder
+        self.store = store
+        self.repo = repo
+        self.max_tokens = max_tokens
+        self.overlap_tokens = overlap_tokens
+
+    def ingest_file(self, path: Path, filename: str | None = None) -> IngestResult:
+        parsed = parse_document(path, filename)
+        chunks = chunk_elements(parsed.elements, self.max_tokens, self.overlap_tokens)
+        items: list[EmbeddedChunk] = []
+        for i in range(0, len(chunks), EMBED_BATCH):
+            batch = chunks[i : i + EMBED_BATCH]
+            vectors = self.embedder.embed([c.text for c in batch])
+            items.extend(
+                EmbeddedChunk(c, dense, sparse)
+                for c, (dense, sparse) in zip(batch, vectors, strict=True)
+            )
+        doc_id = str(uuid.uuid4())
+        self.store.ensure_collection()
+        n = self.store.upsert(doc_id, parsed.filename, items)
+        self.repo.add(doc_id, parsed.filename, n)
+        return IngestResult(doc_id=doc_id, filename=parsed.filename, n_chunks=n)
