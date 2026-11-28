@@ -52,3 +52,11 @@
 - **RAGAS 0.4**: Faithfulness, ResponseRelevancy (answer relevancy), LLMContextPrecisionWithReference, LLMContextRecall, judged by a local Ollama model (`--judge-model`) with BGE-M3 as the embedding model. Failed runs and unparseable judge outputs become NaN and are excluded from means; the report shows valid counts so noise is visible.
 - **Langfuse**: scores are computed once in batch, then replayed through `run_experiment` as precomputed task outputs/evaluators so each system appears as a dataset run with per-item scores. Dataset items are keyed by golden id (idempotent).
 - Ollama calls use `reasoning=False` (no Qwen3 thinking) to cut CPU latency and keep JSON outputs clean.
+
+## Phase 7
+- **Next.js 16 / React 19 / TypeScript 7**, App Router, no UI library: one page, five small components. The browser calls the FastAPI backend directly (`NEXT_PUBLIC_API_URL`, inlined at build time) with CORS restricted to the frontend origin (`CORS_ORIGINS`). A Next rewrite proxy was rejected because proxies tend to buffer SSE.
+- **SSE over `fetch`** (EventSource cannot POST): own parser in `lib/sse.ts` with unit tests (`npm test`, Node's built-in runner) covering chunk-split events, CRLF and multi-byte characters.
+- **Upload progress** uses XHR because `fetch` has no upload progress events. Progress is capped at 90% while the server parses/embeds, then 100% on the response.
+- **Agent trace** shows a step when its node *finishes* (LangGraph `updates` stream mode); the latest step pulses while the run is active.
+- **Approval screen** opens on the `interrupt` event, rejecting requires feedback, and a revised report re-opens it. Verified in a real browser (Playwright) against the real routers and graph with fake models.
+- Port 3002 for the frontend (3000 is Langfuse, 3001 Grafana).

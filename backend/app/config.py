@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     long_report_words: int = 250
     sql_row_limit: int = 100
 
+    # CORS: origins allowed to call the API from a browser (comma-separated)
+    cors_origins: str = "http://localhost:3002,http://127.0.0.1:3002"
+
     # Guardrails / cache
     injection_ml_enabled: bool = True  # LLM Guard classifier (downloads a model on first use)
     injection_threshold: float = 0.9
