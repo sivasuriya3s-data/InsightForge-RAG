@@ -1,0 +1,51 @@
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "InsightForge"
+    app_version: str = "0.1.0"
+    environment: str = "dev"
+
+    # Postgres (app metadata + LangGraph checkpoints)
+    postgres_host: str = "postgres"
+    postgres_port: int = 5432
+    postgres_user: str = "insightforge"
+    postgres_password: SecretStr = SecretStr("change-me")
+    postgres_db: str = "insightforge"
+
+    # Qdrant
+    qdrant_url: str = "http://qdrant:6333"
+    qdrant_collection: str = "documents"
+
+    # Valkey (semantic cache)
+    valkey_url: str = "redis://valkey:6379/0"
+
+    # LLM serving
+    ollama_base_url: str = "http://ollama:11434"
+    ollama_model: str = "qwen3:4b"
+
+    # Web search fallback
+    searxng_url: str = "http://searxng:8080"
+
+    # Langfuse
+    langfuse_host: str = "http://langfuse-web:3000"
+    langfuse_public_key: str = ""
+    langfuse_secret_key: SecretStr = SecretStr("")
+
+    @property
+    def postgres_dsn(self) -> str:
+        pw = self.postgres_password.get_secret_value()
+        return (
+            f"postgresql://{self.postgres_user}:{pw}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
