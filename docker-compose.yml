@@ -149,10 +149,10 @@ services:
 
   langfuse-web:
     image: langfuse/langfuse:3
-    ports: ["3000:3000"]
+    ports: ["${LANGFUSE_PORT:-3000}:3000"]
     environment:
       <<: *langfuse-env
-      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_URL: http://localhost:${LANGFUSE_PORT:-3000}
       NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?set in .env}
       LANGFUSE_INIT_ORG_ID: insightforge
       LANGFUSE_INIT_ORG_NAME: InsightForge

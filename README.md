@@ -68,7 +68,7 @@ until that finishes (`docker compose logs -f backend` shows `warmup: ... ready`)
 |---|---|---|
 | App | http://localhost:3002 | upload, chat, citations, approvals |
 | API | http://localhost:8000 | `/docs` for OpenAPI, `/metrics` for Prometheus |
-| Langfuse | http://localhost:3000 | login with `LANGFUSE_ADMIN_EMAIL`/`PASSWORD` from `.env`; project and keys are created automatically |
+| Langfuse | http://localhost:3000 (`LANGFUSE_PORT`) | login with `LANGFUSE_ADMIN_EMAIL`/`PASSWORD` from `.env`; project and keys are created automatically |
 | Grafana | http://localhost:3001 | user `admin`, password `GRAFANA_ADMIN_PASSWORD`; dashboard "InsightForge overview" is pre-provisioned |
 | Prometheus | http://localhost:9090 | |
 | Qdrant | http://localhost:6333/dashboard | |
