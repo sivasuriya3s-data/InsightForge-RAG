@@ -17,3 +17,10 @@
 - **Postgres** stores document metadata only (`documents` table, auto-created). CSV tables into Postgres for the SQL tool are deferred to Phase 4.
 - **Torch** is pinned to the CPU wheel index so the backend image doesn't pull CUDA libraries.
 - Tests use a fake embedder and in-memory Qdrant; the Docling PDF test is skipped unless the `ingestion` group is installed.
+
+## Phase 2
+- **Hybrid search**: Qdrant-side `query_points` with two prefetches (dense, sparse) fused by RRF.
+- **Reranker**: bge-reranker-v2-m3 via FlagEmbedding (lazy); `NoopReranker` for tests.
+- **Naive baseline** (`evals/baseline_naive_rag.py`): one hybrid retrieve (k=5, no rerank) + one generate.
+- **LLM interface**: `LLM.invoke(system, user)` Protocol; `OllamaLLM` strips Qwen3 `<think>` blocks.
+- **Langfuse**: `get_callbacks()` attaches the LangChain handler to every Ollama call; `traced()` wraps non-LLM functions. Both no-op when keys are unset.

@@ -1,0 +1,32 @@
+"""Thin LLM interface so nodes and baselines can be tested with a fake."""
+
+import re
+from typing import Protocol
+
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+class LLM(Protocol):
+    def invoke(self, system: str, user: str) -> str: ...
+
+
+def strip_think(text: str) -> str:
+    """Qwen3 emits <think>...</think> reasoning blocks; remove them."""
+    return _THINK.sub("", text).strip()
+
+
+class OllamaLLM:
+    """Ollama chat model via LangChain. Every call is traced to Langfuse when configured."""
+
+    def __init__(self, base_url: str, model: str, callbacks: list | None = None):
+        from langchain_ollama import ChatOllama
+
+        self._chat = ChatOllama(base_url=base_url, model=model, temperature=0)
+        self._callbacks = callbacks or []
+
+    def invoke(self, system: str, user: str) -> str:
+        msg = self._chat.invoke(
+            [("system", system), ("human", user)], config={"callbacks": self._callbacks}
+        )
+        content = msg.content if isinstance(msg.content, str) else str(msg.content)
+        return strip_think(content)

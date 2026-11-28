@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # Embeddings / chunking
     embedding_model: str = "BAAI/bge-m3"
     embedding_dim: int = 1024
+    reranker_model: str = "BAAI/bge-reranker-v2-m3"
+    retrieve_k: int = 20
+    rerank_top_k: int = 5
     chunk_max_tokens: int = 700
     chunk_overlap_tokens: int = 80
 

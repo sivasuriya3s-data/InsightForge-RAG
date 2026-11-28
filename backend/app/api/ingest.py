@@ -1,29 +1,25 @@
 import shutil
 import tempfile
-from functools import lru_cache
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from qdrant_client import QdrantClient
 
 from backend.app.config import get_settings
+from backend.app.deps import get_embedder, get_store
 from backend.app.schemas.ingest import IngestResponse
-from backend.ingestion.embedder import BGEM3Embedder
 from backend.ingestion.parser import SUPPORTED_EXTENSIONS, UnsupportedFileType
 from backend.ingestion.pipeline import IngestionPipeline
 from backend.ingestion.repository import PostgresDocumentRepository
-from backend.retrieval.qdrant_store import QdrantStore
 
 router = APIRouter()
 
 
-@lru_cache
 def get_pipeline() -> IngestionPipeline:
     s = get_settings()
     return IngestionPipeline(
-        embedder=BGEM3Embedder(s.embedding_model, s.embedding_dim),
-        store=QdrantStore(QdrantClient(url=s.qdrant_url), s.qdrant_collection, s.embedding_dim),
+        embedder=get_embedder(),
+        store=get_store(),
         repo=PostgresDocumentRepository(s.postgres_dsn),
         max_tokens=s.chunk_max_tokens,
         overlap_tokens=s.chunk_overlap_tokens,
