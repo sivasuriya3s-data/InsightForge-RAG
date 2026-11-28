@@ -40,3 +40,9 @@
 - **MCP client** uses the official `mcp` SDK (pinned `<2`; 2.x renamed the server API). Connections are opened per call. Only tool *listing* is exposed over HTTP (`GET /mcp/tools`); arbitrary tool invocation is deliberately not exposed to API callers.
 - **Streaming**: `/query` streams node-progress events and the final answer over SSE; the answer arrives as one event (not token-by-token).
 - **Windows note**: psycopg async needs the selector event loop on Windows; irrelevant in the Linux container.
+
+## Phase 5
+- **PII**: Presidio with the small spaCy model (`en_core_web_sm`, pinned wheel in the `guardrails` group; the default `en_core_web_lg` is ~400MB). Default entities are structured identifiers only (email, phone, card, SSN, IP, IBAN, passport, crypto). PERSON/LOCATION are off by default because names are often the content users ask about; override with `PII_ENTITIES`. Masking happens on ingestion (before embedding/storage) and on queries (before the cache, the LLM or traces see them).
+- **Injection**: two layers, cheap first: regex heuristics, then LLM Guard's ProtectAI deberta classifier (`INJECTION_ML_ENABLED`, threshold 0.9, ~700MB model downloaded on first use). The classifier caught paraphrased attacks the regexes missed. On queries a hit returns HTTP 400 before any model sees the text. On ingestion, flagged chunks are dropped (poisoned-document defence) and counted in the response.
+- **Semantic cache**: Valkey, dense BGE-M3 embedding of the *masked* question, cosine >= 0.92 (`CACHE_THRESHOLD`), 24h TTL, newest 500 entries scanned linearly. Only grounded answers (with citations) are cached; approval flows are never cached; any ingest clears the cache. Valkey errors fail open (treated as a miss).
+- Tests inject fake guardrails/cache via autouse overrides so the suite stays offline and fast; real Presidio always runs, the LLM Guard model test is opt-in (`RUN_ML_TESTS=1`).

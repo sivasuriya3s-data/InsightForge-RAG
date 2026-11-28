@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     long_report_words: int = 250
     sql_row_limit: int = 100
 
+    # Guardrails / cache
+    injection_ml_enabled: bool = True  # LLM Guard classifier (downloads a model on first use)
+    injection_threshold: float = 0.9
+    pii_entities: str = ""  # comma-separated override of the default Presidio entity list
+    cache_threshold: float = 0.92
+    cache_ttl_seconds: int = 86400
+
     # MCP servers (JSON object; see backend/tools/mcp_client.py)
     mcp_servers: str = "{}"
 

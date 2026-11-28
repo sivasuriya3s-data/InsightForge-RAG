@@ -46,3 +46,5 @@ class IngestResult:
     doc_id: str
     filename: str
     n_chunks: int
+    n_dropped: int = 0  # chunks removed by the injection scanner
+    n_pii_masked: int = 0  # chunks in which PII was masked

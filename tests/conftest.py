@@ -79,3 +79,42 @@ def sample_pdf(tmp_path: Path) -> Path:
     p = tmp_path / "sample.pdf"
     p.write_bytes(pdf)
     return p
+
+
+class RegexMasker:
+    """Lightweight stand-in for Presidio in API tests (real Presidio is tested separately)."""
+
+    def mask(self, text: str):
+        import re
+
+        from backend.guardrails.pii import MaskResult
+
+        out = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<EMAIL_ADDRESS>", text)
+        return MaskResult(out, ["EMAIL_ADDRESS"] if out != text else [])
+
+
+@pytest.fixture
+def guard():
+    from backend.guardrails.injection import HeuristicInjectionScanner
+    from backend.guardrails.service import Guardrails
+
+    return Guardrails(RegexMasker(), HeuristicInjectionScanner())
+
+
+@pytest.fixture
+def cache(embedder):
+    from backend.app.cache import InMemoryKV, SemanticCache
+
+    return SemanticCache(InMemoryKV(), embedder, threshold=0.99)
+
+
+@pytest.fixture(autouse=True)
+def _api_test_overrides(guard, cache):
+    """Never touch real Presidio/LLM Guard models or Valkey in tests."""
+    from backend.app.deps import get_cache, get_guardrails
+    from backend.app.main import app
+
+    app.dependency_overrides[get_guardrails] = lambda: guard
+    app.dependency_overrides[get_cache] = lambda: cache
+    yield
+    app.dependency_overrides.clear()

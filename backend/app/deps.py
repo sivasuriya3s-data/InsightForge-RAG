@@ -6,7 +6,15 @@ from qdrant_client import QdrantClient
 
 from backend.agents.deps import AgentDeps
 from backend.agents.llm import LLM, OllamaLLM
+from backend.app.cache import SemanticCache, ValkeyKV
 from backend.app.config import get_settings
+from backend.guardrails.injection import (
+    CompositeInjectionScanner,
+    HeuristicInjectionScanner,
+    LLMGuardInjectionScanner,
+)
+from backend.guardrails.pii import DEFAULT_ENTITIES, PresidioMasker
+from backend.guardrails.service import Guardrails
 from backend.ingestion.embedder import BGEM3Embedder, Embedder
 from backend.observability.langfuse_setup import get_callbacks
 from backend.retrieval.hybrid import HybridRetriever
@@ -72,3 +80,21 @@ def get_mcp_client() -> MCPToolClient:
 
     raw = json.loads(get_settings().mcp_servers or "{}")
     return MCPToolClient({k: MCPServerConfig(**v) for k, v in raw.items()})
+
+
+@lru_cache
+def get_guardrails() -> Guardrails:
+    s = get_settings()
+    scanners = [HeuristicInjectionScanner()]
+    if s.injection_ml_enabled:
+        scanners.append(LLMGuardInjectionScanner(s.injection_threshold))
+    entities = tuple(e.strip() for e in s.pii_entities.split(",") if e.strip()) or DEFAULT_ENTITIES
+    return Guardrails(PresidioMasker(entities), CompositeInjectionScanner(scanners))
+
+
+@lru_cache
+def get_cache() -> SemanticCache:
+    s = get_settings()
+    return SemanticCache(
+        ValkeyKV(s.valkey_url), get_embedder(), s.cache_threshold, s.cache_ttl_seconds
+    )

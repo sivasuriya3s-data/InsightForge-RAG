@@ -1,12 +1,14 @@
 import shutil
 import tempfile
+from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
+from backend.app.cache import SemanticCache
 from backend.app.config import get_settings
-from backend.app.deps import get_embedder, get_store
+from backend.app.deps import get_cache, get_embedder, get_guardrails, get_store
 from backend.app.schemas.ingest import IngestResponse
 from backend.ingestion.csv_loader import PostgresTableStore
 from backend.ingestion.parser import SUPPORTED_EXTENSIONS, UnsupportedFileType
@@ -25,12 +27,15 @@ def get_pipeline() -> IngestionPipeline:
         max_tokens=s.chunk_max_tokens,
         overlap_tokens=s.chunk_overlap_tokens,
         tables=PostgresTableStore(s.postgres_dsn),
+        guard=get_guardrails(),
     )
 
 
 @router.post("/ingest", response_model=IngestResponse)
 async def ingest(
-    file: UploadFile, pipeline: IngestionPipeline = Depends(get_pipeline)
+    file: UploadFile,
+    pipeline: IngestionPipeline = Depends(get_pipeline),
+    cache: SemanticCache = Depends(get_cache),
 ) -> IngestResponse:
     name = Path(file.filename or "").name
     if Path(name).suffix.lower() not in SUPPORTED_EXTENSIONS:
@@ -45,4 +50,5 @@ async def ingest(
             result = await run_in_threadpool(pipeline.ingest_file, dest, name)
         except UnsupportedFileType as exc:
             raise HTTPException(415, str(exc)) from exc
-    return IngestResponse(doc_id=result.doc_id, filename=result.filename, n_chunks=result.n_chunks)
+    await run_in_threadpool(cache.clear)  # new knowledge invalidates cached answers
+    return IngestResponse(**asdict(result))
