@@ -17,10 +17,14 @@ graph TD;
 	writer(writer)
 	critic(critic)
 	refuse(refuse)
+	sql_agent(sql_agent)
+	approval(approval)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> router;
+	approval -. &nbsp;done&nbsp; .-> __end__;
+	approval -.-> writer;
 	bump_retry --> rewriter;
-	critic -. &nbsp;done&nbsp; .-> __end__;
+	critic -. &nbsp;done&nbsp; .-> approval;
 	critic -.-> writer;
 	grader -.-> bump_retry;
 	grader -.-> web_search;
@@ -29,6 +33,9 @@ graph TD;
 	rewriter --> retriever;
 	router -.-> refuse;
 	router -.-> rewriter;
+	router -.-> sql_agent;
+	sql_agent -.-> rewriter;
+	sql_agent -.-> writer;
 	web_search --> writer;
 	writer --> critic;
 	refuse --> __end__;

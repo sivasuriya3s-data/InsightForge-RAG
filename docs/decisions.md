@@ -8,7 +8,7 @@
 - **Langfuse v3** self-hosted (needs ClickHouse, MinIO, its own Postgres and Valkey).
 - **Docker runs inside WSL (Ubuntu)**; all compose commands are run from WSL.
 - Prometheus scrapes `backend:8000/metrics`, which is added in Phase 8 (target shows down until then).
-- Some images (`searxng`, `minio`) use `latest` because I could not confirm stable tags; pin before Phase 8.
+- Some images (`searxng`, and `cgr.dev/chainguard/minio` — Docker Hub `minio/minio` no longer exists) use `latest` because I could not confirm stable tags; pin before Phase 8.
 
 ## Phase 1
 - **Parsing**: Docling for PDF/DOCX (lazy import), stdlib `csv` for CSV (rows batched 20 per table element).
@@ -32,3 +32,11 @@
 - Grader judges the passage set as a whole (one LLM call) rather than per passage, to keep CPU latency down.
 - Unparseable grader output counts as "not relevant" (safe: triggers retry); unparseable critic output counts as "supported" (never blocks an answer).
 - Diagram exported to `docs/agent_graph.md` (`python -m backend.agents.export_mermaid`).
+
+## Phase 4
+- **SQL tool**: CSVs are also loaded into Postgres schema `csv_data` (types inferred: BIGINT / DOUBLE PRECISION / TEXT). Queries pass three layers: sqlglot validation (single SELECT, allowed tables only, no `pg_*`/`lo_*`/`dblink`/`set_config`, no locks/INTO), forced row limit by wrapping in `SELECT * FROM (...) LIMIT n`, and a read-only transaction + `statement_timeout` + fixed `search_path` set on the connection. Production hardening still worth doing: a dedicated read-only DB role limited to `csv_data`.
+- **SQL failure** (no tables, invalid SQL after one repair attempt) falls back to document retrieval instead of failing the request.
+- **Human approval**: `interrupt()` in the `approval` node for `research` answers of >= 250 words, or any query with `require_approval`. Rejection feedback routes back to the writer with a fresh writer/critic budget; at most 2 rejection rounds. Verified against a real Postgres checkpointer, including resume after a simulated restart.
+- **MCP client** uses the official `mcp` SDK (pinned `<2`; 2.x renamed the server API). Connections are opened per call. Only tool *listing* is exposed over HTTP (`GET /mcp/tools`); arbitrary tool invocation is deliberately not exposed to API callers.
+- **Streaming**: `/query` streams node-progress events and the final answer over SSE; the answer arrives as one event (not token-by-token).
+- **Windows note**: psycopg async needs the selector event loop on Windows; irrelevant in the Linux container.

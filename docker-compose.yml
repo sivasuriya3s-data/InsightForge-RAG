@@ -109,7 +109,7 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     entrypoint: sh
     command: -c 'mkdir -p /data/langfuse && minio server /data --console-address ":9001"'
     environment:

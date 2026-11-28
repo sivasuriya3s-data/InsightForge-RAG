@@ -8,6 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from backend.app.config import get_settings
 from backend.app.deps import get_embedder, get_store
 from backend.app.schemas.ingest import IngestResponse
+from backend.ingestion.csv_loader import PostgresTableStore
 from backend.ingestion.parser import SUPPORTED_EXTENSIONS, UnsupportedFileType
 from backend.ingestion.pipeline import IngestionPipeline
 from backend.ingestion.repository import PostgresDocumentRepository
@@ -23,6 +24,7 @@ def get_pipeline() -> IngestionPipeline:
         repo=PostgresDocumentRepository(s.postgres_dsn),
         max_tokens=s.chunk_max_tokens,
         overlap_tokens=s.chunk_overlap_tokens,
+        tables=PostgresTableStore(s.postgres_dsn),
     )
 
 

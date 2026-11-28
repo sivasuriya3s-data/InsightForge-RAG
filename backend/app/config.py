@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://ollama:11434"
     ollama_model: str = "qwen3:4b"
 
+    # Agent behaviour
+    checkpointer: str = "postgres"  # "postgres" | "memory" (dev only; not durable)
+    long_report_words: int = 250
+    sql_row_limit: int = 100
+
+    # MCP servers (JSON object; see backend/tools/mcp_client.py)
+    mcp_servers: str = "{}"
+
     # Web search fallback
     searxng_url: str = "http://searxng:8080"
 

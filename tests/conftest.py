@@ -26,9 +26,13 @@ class FakeEmbedder:
 class FakeRepo:
     def __init__(self) -> None:
         self.rows: list[tuple[str, str, int]] = []
+        self.tables: dict[str, str | None] = {}
 
-    def add(self, doc_id: str, filename: str, n_chunks: int) -> None:
+    def add(
+        self, doc_id: str, filename: str, n_chunks: int, table_name: str | None = None
+    ) -> None:
         self.rows.append((doc_id, filename, n_chunks))
+        self.tables[doc_id] = table_name
 
 
 @pytest.fixture

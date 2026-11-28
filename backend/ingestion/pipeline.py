@@ -2,6 +2,7 @@ import uuid
 from pathlib import Path
 
 from backend.ingestion.chunker import chunk_elements
+from backend.ingestion.csv_loader import TableStore
 from backend.ingestion.embedder import Embedder
 from backend.ingestion.models import EmbeddedChunk, IngestResult
 from backend.ingestion.parser import parse_document
@@ -19,12 +20,14 @@ class IngestionPipeline:
         repo: DocumentRepository,
         max_tokens: int = 700,
         overlap_tokens: int = 80,
+        tables: TableStore | None = None,
     ):
         self.embedder = embedder
         self.store = store
         self.repo = repo
         self.max_tokens = max_tokens
         self.overlap_tokens = overlap_tokens
+        self.tables = tables
 
     def ingest_file(self, path: Path, filename: str | None = None) -> IngestResult:
         parsed = parse_document(path, filename)
@@ -40,5 +43,8 @@ class IngestionPipeline:
         doc_id = str(uuid.uuid4())
         self.store.ensure_collection()
         n = self.store.upsert(doc_id, parsed.filename, items)
-        self.repo.add(doc_id, parsed.filename, n)
+        table = None
+        if self.tables and Path(parsed.filename).suffix.lower() == ".csv":
+            table = self.tables.load_csv(path, doc_id, parsed.filename)
+        self.repo.add(doc_id, parsed.filename, n, table)
         return IngestResult(doc_id=doc_id, filename=parsed.filename, n_chunks=n)

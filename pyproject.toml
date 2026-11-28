@@ -19,6 +19,8 @@ dependencies = [
     "qdrant-client>=1.10",
     "langfuse>=2.50",
     "python-multipart>=0.0.9",
+    "sqlglot>=30.35.0",
+    "mcp>=1.2,<2",
 ]
 
 [dependency-groups]
