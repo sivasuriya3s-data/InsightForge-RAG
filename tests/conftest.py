@@ -1,9 +1,16 @@
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
 
 from backend.ingestion.models import SparseVector
+
+# Tests must not depend on (or send traces from) a developer's real .env.
+# Real environment variables take precedence over the .env file in pydantic-settings.
+for _k in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"):
+    os.environ[_k] = ""
+os.environ["WARMUP_MODELS"] = "false"
 
 DIM = 8
 
