@@ -46,3 +46,9 @@
 - **Injection**: two layers, cheap first: regex heuristics, then LLM Guard's ProtectAI deberta classifier (`INJECTION_ML_ENABLED`, threshold 0.9, ~700MB model downloaded on first use). The classifier caught paraphrased attacks the regexes missed. On queries a hit returns HTTP 400 before any model sees the text. On ingestion, flagged chunks are dropped (poisoned-document defence) and counted in the response.
 - **Semantic cache**: Valkey, dense BGE-M3 embedding of the *masked* question, cosine >= 0.92 (`CACHE_THRESHOLD`), 24h TTL, newest 500 entries scanned linearly. Only grounded answers (with citations) are cached; approval flows are never cached; any ingest clears the cache. Valkey errors fail open (treated as a miss).
 - Tests inject fake guardrails/cache via autouse overrides so the suite stays offline and fast; real Presidio always runs, the LLM Guard model test is opt-in (`RUN_ML_TESTS=1`).
+
+## Phase 6
+- **Golden set is human-reviewed**: `evals/draft_golden.py` drafts candidates (75% single-chunk, 25% two-chunk multi-hop) from ingested chunks; nothing is auto-promoted into `golden_dataset.json`. It ships empty because no documents have been chosen yet; `docs/results.md` says "not yet run" rather than showing invented numbers.
+- **RAGAS 0.4**: Faithfulness, ResponseRelevancy (answer relevancy), LLMContextPrecisionWithReference, LLMContextRecall, judged by a local Ollama model (`--judge-model`) with BGE-M3 as the embedding model. Failed runs and unparseable judge outputs become NaN and are excluded from means; the report shows valid counts so noise is visible.
+- **Langfuse**: scores are computed once in batch, then replayed through `run_experiment` as precomputed task outputs/evaluators so each system appears as a dataset run with per-item scores. Dataset items are keyed by golden id (idempotent).
+- Ollama calls use `reasoning=False` (no Qwen3 thinking) to cut CPU latency and keep JSON outputs clean.

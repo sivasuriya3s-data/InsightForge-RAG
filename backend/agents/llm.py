@@ -18,10 +18,14 @@ def strip_think(text: str) -> str:
 class OllamaLLM:
     """Ollama chat model via LangChain. Every call is traced to Langfuse when configured."""
 
-    def __init__(self, base_url: str, model: str, callbacks: list | None = None):
+    def __init__(
+        self, base_url: str, model: str, callbacks: list | None = None, reasoning: bool = False
+    ):
         from langchain_ollama import ChatOllama
 
-        self._chat = ChatOllama(base_url=base_url, model=model, temperature=0)
+        self._chat = ChatOllama(
+            base_url=base_url, model=model, temperature=0, reasoning=reasoning
+        )
         self._callbacks = callbacks or []
 
     def invoke(self, system: str, user: str) -> str:
