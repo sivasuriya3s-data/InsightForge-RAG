@@ -24,3 +24,11 @@
 - **Naive baseline** (`evals/baseline_naive_rag.py`): one hybrid retrieve (k=5, no rerank) + one generate.
 - **LLM interface**: `LLM.invoke(system, user)` Protocol; `OllamaLLM` strips Qwen3 `<think>` blocks.
 - **Langfuse**: `get_callbacks()` attaches the LangChain handler to every Ollama call; `traced()` wraps non-LLM functions. Both no-op when keys are unset.
+
+## Phase 3
+- **Graph**: router -> rewriter (multi-query, or decomposition for `research`) -> retriever (per-query hybrid, merge, rerank) -> grader. Weak retrieval loops grader -> bump_retry -> rewriter at most 2 times, then falls back to SearXNG, then writes.
+- **Writer/Critic**: writer cites `[n]`; critic checks faithfulness and loops back to the writer at most 2 times. If still unsupported, the answer gets a transparent "could not be verified" note instead of being silently returned.
+- **Nodes** are plain functions `node(state, deps)` bound with `functools.partial`; state holds only JSON-safe data so the Postgres checkpointer can persist it.
+- Grader judges the passage set as a whole (one LLM call) rather than per passage, to keep CPU latency down.
+- Unparseable grader output counts as "not relevant" (safe: triggers retry); unparseable critic output counts as "supported" (never blocks an answer).
+- Diagram exported to `docs/agent_graph.md` (`python -m backend.agents.export_mermaid`).
