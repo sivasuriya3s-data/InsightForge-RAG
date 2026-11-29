@@ -17,14 +17,18 @@ export function useApiHealth(): ApiHealth {
   const [state, setState] = useState<ApiState>("checking");
   const [deps, setDeps] = useState<DepCheck[] | null>(null);
   const alive = useRef(true);
+  const misses = useRef(0);
 
   const checkLive = useCallback(async () => {
     try {
       await fetchHealth();
+      misses.current = 0;
       if (alive.current) setState("online");
       return true;
     } catch {
-      if (alive.current) {
+      // A busy API (long LLM run on CPU) can miss one check; only call it offline after two.
+      misses.current += 1;
+      if (alive.current && misses.current >= 2) {
         setState("offline");
         setDeps(null);
       }

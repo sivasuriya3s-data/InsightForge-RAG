@@ -70,6 +70,9 @@ export function uploadDocument(
       }
     };
     xhr.onerror = () => reject(new Error("Network error: is the backend running?"));
+    xhr.timeout = 15 * 60 * 1000; // parsing a large PDF on CPU is slow, but not unbounded
+    xhr.ontimeout = () =>
+      reject(new Error("Indexing took too long or the server restarted. Please upload again."));
     const form = new FormData();
     form.append("file", file);
     xhr.send(form);
@@ -150,5 +153,5 @@ async function getJson<T>(path: string, ms: number): Promise<T> {
   }
 }
 
-export const fetchHealth = () => getJson<{ status: string; version: string }>("/health", 3000);
-export const fetchDeps = () => getJson<DepsReport>("/health/deps", 8000);
+export const fetchHealth = () => getJson<{ status: string; version: string }>("/health", 8000);
+export const fetchDeps = () => getJson<DepsReport>("/health/deps", 15000);
