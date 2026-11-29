@@ -103,3 +103,21 @@ def test_pdf_with_docling(sample_pdf, embedder, repo) -> None:
     points, _ = client.scroll("docs", limit=10, with_payload=True)
     assert any("Revenue" in p.payload["text"] for p in points)
     assert points[0].payload["page_start"] == 1
+
+
+# ---- BGE-M3 post-processing (pure; the model itself is exercised in the container) ----
+def test_lexical_weights_max_pools_and_skips_special_tokens() -> None:
+    from backend.ingestion.embedder import lexical_weights
+
+    # token 7 appears twice (max wins); 0 and 2 are special; token 9 has zero weight
+    sv = lexical_weights([0.5, 0.2, 0.9, 0.4, 0.0, 0.1], [0, 7, 7, 5, 9, 2], skip_ids={0, 2})
+    got = dict(zip(sv.indices, sv.values, strict=True))
+    assert got == {7: 0.9, 5: 0.4}
+    assert all(isinstance(i, int) for i in sv.indices)
+
+
+def test_lexical_weights_empty() -> None:
+    from backend.ingestion.embedder import lexical_weights
+
+    sv = lexical_weights([], [], set())
+    assert sv.indices == [] and sv.values == []

@@ -23,6 +23,7 @@ x-langfuse-env: &langfuse-env
 services:
   # ---------- core data stores ----------
   postgres:
+    restart: unless-stopped
     image: postgres:16.6
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-insightforge}
@@ -38,6 +39,7 @@ services:
       retries: 5
 
   qdrant:
+    restart: unless-stopped
     image: qdrant/qdrant:v1.12.4
     ports: ["6333:6333"]
     volumes: [qdrant_data:/qdrant/storage]
@@ -48,6 +50,7 @@ services:
       retries: 5
 
   valkey:
+    restart: unless-stopped
     image: valkey/valkey:8.0
     volumes: [valkey_data:/data]
     healthcheck:
@@ -58,7 +61,8 @@ services:
 
   # ---------- LLM + search ----------
   ollama:
-    image: ollama/ollama:0.5.4
+    restart: unless-stopped
+    image: ollama/ollama:0.12.6
     ports: ["${OLLAMA_PORT:-11434}:11434"]
     volumes: [ollama_data:/root/.ollama]
     # CPU only (no GPU detected). Pull a model once: docker compose exec ollama ollama pull qwen3:4b
@@ -69,6 +73,7 @@ services:
       retries: 5
 
   searxng:
+    restart: unless-stopped
     image: searxng/searxng@sha256:cf1291dbfb8f21585ebbaeb2665d5ecd10431c62cbbcf6503301f362a9c3f6db
     environment:
       SEARXNG_SECRET: ${SEARXNG_SECRET:?set in .env}
@@ -82,6 +87,7 @@ services:
 
   # ---------- Langfuse v3 (self-hosted) ----------
   langfuse-postgres:
+    restart: unless-stopped
     image: postgres:16.6
     environment:
       POSTGRES_USER: langfuse
@@ -95,6 +101,7 @@ services:
       retries: 5
 
   clickhouse:
+    restart: unless-stopped
     image: clickhouse/clickhouse-server:24.12
     environment:
       CLICKHOUSE_USER: clickhouse
@@ -109,6 +116,7 @@ services:
       retries: 10
 
   minio:
+    restart: unless-stopped
     image: cgr.dev/chainguard/minio@sha256:37919418497f2f8ac6ef5c18760fcd01d1c8f2d17d36723fae0cb2fae67d8093
     entrypoint: sh
     command: -c 'mkdir -p /data/langfuse && minio server /data --console-address ":9001"'
@@ -123,6 +131,7 @@ services:
       retries: 5
 
   langfuse-valkey:
+    restart: unless-stopped
     image: valkey/valkey:8.0
     command: ["valkey-server", "--requirepass", "${LANGFUSE_REDIS_PASSWORD:?set in .env}", "--maxmemory-policy", "noeviction"]
     environment:
@@ -134,6 +143,7 @@ services:
       retries: 5
 
   langfuse-worker:
+    restart: unless-stopped
     image: langfuse/langfuse-worker:3
     environment: *langfuse-env
     depends_on:
@@ -149,6 +159,7 @@ services:
       retries: 10
 
   langfuse-web:
+    restart: unless-stopped
     image: langfuse/langfuse:3
     ports: ["${LANGFUSE_PORT:-3000}:3000"]
     environment:
@@ -178,6 +189,7 @@ services:
 
   # ---------- metrics ----------
   prometheus:
+    restart: unless-stopped
     image: prom/prometheus:v2.55.1
     ports: ["9090:9090"]
     volumes:
@@ -190,6 +202,7 @@ services:
       retries: 5
 
   grafana:
+    restart: unless-stopped
     image: grafana/grafana:11.4.0
     ports: ["3001:3000"]
     environment:
@@ -208,6 +221,7 @@ services:
 
   # ---------- app ----------
   backend:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
@@ -244,6 +258,7 @@ services:
       start_period: 30s
 
   frontend:
+    restart: unless-stopped
     build:
       context: ./frontend
       args:
