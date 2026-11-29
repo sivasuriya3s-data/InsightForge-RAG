@@ -70,7 +70,7 @@ cache. Otherwise the agent graph runs:
 |---|---|---|
 | Docker | Compose v2 | On Windows, run Docker **inside WSL2** (see [WSL notes](#windows--wsl2-notes)) |
 | RAM | **16 GB machine**, 10 GB+ for Docker/WSL | The full stack is heavy. Measured on a dev machine: Ollama with `qwen3:4b-instruct` loaded ≈ 3 GB, backend ≈ 1.5 GB, Langfuse web ≈ 0.7 GB, plus ClickHouse, Postgres, Qdrant and the rest |
-| Disk | ~25 GB | Images ~12 GB, models ~10 GB (BGE-M3, reranker, injection classifier, Docling, Qwen3) |
+| Disk | ~25 GB, plus **20 GB+ free headroom on the Windows drive** | Images ~12 GB, models ~10 GB (BGE-M3, reranker, injection classifier, Docling, Qwen3). On Windows, WSL's virtual disk grows on demand and **crashes the whole VM if the host drive runs full** (see [Troubleshooting](#troubleshooting)) |
 | GPU | not required | The defaults are CPU-only, so answers are slow (see [Performance](#performance)) |
 
 If your machine is short on RAM, close other containers while using it, or run without Langfuse
@@ -163,6 +163,7 @@ The ones you are most likely to change:
 
 | Symptom | Cause and fix |
 |---|---|
+| **WSL keeps rebooting; containers restart every few minutes** (Windows) | Check `%TEMP%\wsl-crashes\kernel-panic-*.txt`. If it shows `I/O error ... Read-error on swap-device` followed by `Kernel panic`, **the Windows drive is full**: WSL can't grow its virtual disks, so swap reads fail and the VM panics. Free space on `C:` (20 GB+), prune Docker inside WSL (`docker builder prune`, `docker image prune`), then reclaim it for Windows: `wsl --shutdown`, then in an admin PowerShell `Optimize-VHD -Path <path to ext4.vhdx> -Mode Full`. |
 | **Site can't be reached** (`ERR_CONNECTION_REFUSED`) | The containers aren't running. On Windows the usual cause is WSL shutting down when idle (see [WSL notes](#windows--wsl2-notes)). Run `sh scripts/deploy.sh --no-build`. |
 | Status pill: **"1 service down"** | Click it. It names the service and the fix. The most common one is `ollama`: the model isn't pulled, so run `docker compose exec ollama ollama pull qwen3:4b-instruct`. |
 | Status pill: **"API offline"** | The API didn't answer two checks in a row. It may be busy with a long LLM run on a low-memory machine, so wait a minute. If it persists, `docker compose ps` and `docker compose logs backend`. |
@@ -185,6 +186,11 @@ come back when WSL next starts, but the app is unreachable in between. To keep t
 
 Also set `memory=` in `.wslconfig` to as much as you can spare (10 GB is a workable minimum for the
 full stack).
+
+**Keep disk headroom.** `ext4.vhdx` only grows, and it does not shrink when you delete files inside
+WSL. Docker build cache and image layers pile up quickly (tens of GB), so prune periodically and
+compact the disk image as described above. A nearly full Windows drive is the most common cause of
+sudden WSL crashes.
 
 ## Development
 
