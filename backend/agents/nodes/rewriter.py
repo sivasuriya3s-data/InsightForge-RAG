@@ -13,7 +13,7 @@ def rewriter_node(state: AgentState, deps: AgentDeps) -> dict:
         system, user = prompts.REWRITER_DECOMPOSE, q
     else:
         system, user = prompts.REWRITER_MULTI, q
-    parsed = parse_json(deps.llm.invoke(system, user))
+    parsed = parse_json(deps.llm.invoke(system, user, max_tokens=prompts.MAX_TOKENS["rewriter"]))
     extra = []
     if isinstance(parsed, list):
         extra = [s.strip() for s in parsed if isinstance(s, str) and s.strip()]

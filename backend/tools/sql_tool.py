@@ -154,7 +154,7 @@ class SQLAnalyst:
         user = question
         outcome = SQLOutcome()
         for _attempt in range(2):  # initial try + one repair
-            sql = _clean(self.llm.invoke(system, user))
+            sql = _clean(self.llm.invoke(system, user, max_tokens=250))
             try:
                 safe = validate_sql(sql, set(tables))
                 cols, rows = self.executor.run(safe, self.row_limit)

@@ -42,6 +42,7 @@ class Settings(BaseSettings):
 
     # Agent behaviour
     max_concurrent_runs: int = 1  # agent runs at once; Ollama serves one request at a time
+    llm_keep_alive: str = "30m"  # how long Ollama keeps the model in memory between calls
     llm_timeout_seconds: int = 300  # per LLM call; Ollama aborts generation when we disconnect
     checkpointer: str = "postgres"  # "postgres" | "memory" (dev only; not durable)
     long_report_words: int = 250

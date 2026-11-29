@@ -11,7 +11,9 @@ def grader_node(state: AgentState, deps: AgentDeps) -> dict:
     if not docs:
         return {"relevant": False}
     user = f"Question: {state['question']}\n\nPassages:\n{format_context(docs)}"
-    parsed = parse_json(deps.llm.invoke(prompts.GRADER, user))
+    parsed = parse_json(
+        deps.llm.invoke(prompts.GRADER, user, max_tokens=prompts.MAX_TOKENS["grader"])
+    )
     return {"relevant": bool(parsed.get("relevant")) if isinstance(parsed, dict) else False}
 
 

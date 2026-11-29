@@ -19,7 +19,7 @@ def writer_node(state: AgentState, deps: AgentDeps) -> dict:
     if critique and not state.get("supported", True):
         system += prompts.WRITER_REVISE.format(critique=critique)
     user = f"Sources:\n{format_context(docs)}\n\nQuestion: {state['question']}"
-    answer = deps.llm.invoke(system, user)
+    answer = deps.llm.invoke(system, user, max_tokens=prompts.MAX_TOKENS["writer"])
     cited = sorted({int(n) for n in _CITE.findall(answer) if 1 <= int(n) <= len(docs)})
     return {
         "answer": answer,

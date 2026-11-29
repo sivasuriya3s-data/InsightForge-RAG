@@ -215,3 +215,14 @@ def test_graph_critic_recovers_after_one_revision() -> None:
     })
     out = run(build_graph(make_deps(llm), MemorySaver()), "q")
     assert out["writer_loops"] == 2 and not out["answer"].endswith(UNVERIFIED_NOTE)
+
+
+def test_every_agent_step_caps_its_output() -> None:
+    """A thinking-style model must not be able to ramble: each LLM call carries a hard cap."""
+    llm = ScriptedLLM({ROUTER: "simple_qa", MULTI: "[]", GRADER: '{"relevant": true}',
+                       WRITER: "ok [1]", CRITIC: '{"supported": true}'})
+    build_graph(make_deps(llm), MemorySaver()).invoke(
+        {"question": "q"}, {"configurable": {"thread_id": "caps"}}
+    )
+    assert llm.caps and all(c is not None and c <= 700 for c in llm.caps), llm.caps
+    assert llm.caps[0] <= 16  # the router only ever needs one label

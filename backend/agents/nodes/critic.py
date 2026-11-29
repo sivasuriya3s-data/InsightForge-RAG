@@ -13,7 +13,9 @@ def critic_node(state: AgentState, deps: AgentDeps) -> dict:
     if not docs:
         return {"supported": True, "critique": ""}
     user = f"Sources:\n{format_context(docs)}\n\nAnswer:\n{state['answer']}"
-    parsed = parse_json(deps.llm.invoke(prompts.CRITIC, user))
+    parsed = parse_json(
+        deps.llm.invoke(prompts.CRITIC, user, max_tokens=prompts.MAX_TOKENS["critic"])
+    )
     if not isinstance(parsed, dict):
         return {"supported": True, "critique": ""}  # unparseable critic must not block the answer
     supported = bool(parsed.get("supported", True))

@@ -9,5 +9,6 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --group ingestion --group guardrails --no-install-project
 COPY backend ./backend
 COPY evals ./evals
+COPY scripts ./scripts
 EXPOSE 8000
 CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

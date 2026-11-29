@@ -22,7 +22,9 @@ class NaiveResult:
 
 def naive_rag(question: str, retriever: HybridRetriever, llm: LLM, k: int = 5) -> NaiveResult:
     contexts = retriever.search(question, limit=k)
-    answer = llm.invoke(SYSTEM, f"Context:\n{format_context(contexts)}\n\nQuestion: {question}")
+    answer = llm.invoke(
+        SYSTEM, f"Context:\n{format_context(contexts)}\n\nQuestion: {question}", max_tokens=700
+    )
     return NaiveResult(answer=answer, contexts=contexts)
 
 

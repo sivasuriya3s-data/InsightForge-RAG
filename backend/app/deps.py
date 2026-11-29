@@ -62,6 +62,7 @@ def get_llm() -> LLM:
         s.ollama_model,
         callbacks=get_callbacks(s),
         timeout=s.llm_timeout_seconds,
+        keep_alive=s.llm_keep_alive,
     )
 
 
