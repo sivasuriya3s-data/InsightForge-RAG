@@ -34,12 +34,26 @@ class FakeRepo:
     def __init__(self) -> None:
         self.rows: list[tuple[str, str, int]] = []
         self.tables: dict[str, str | None] = {}
+        self.hashes: dict[str, tuple[str, str, int]] = {}
 
     def add(
-        self, doc_id: str, filename: str, n_chunks: int, table_name: str | None = None
+        self,
+        doc_id: str,
+        filename: str,
+        n_chunks: int,
+        table_name: str | None = None,
+        content_hash: str | None = None,
     ) -> None:
         self.rows.append((doc_id, filename, n_chunks))
         self.tables[doc_id] = table_name
+        if content_hash:
+            self.hashes[content_hash] = (doc_id, filename, n_chunks)
+
+    def find_by_hash(self, content_hash: str):
+        from backend.ingestion.repository import ExistingDocument
+
+        hit = self.hashes.get(content_hash)
+        return ExistingDocument(*hit) if hit else None
 
 
 @pytest.fixture

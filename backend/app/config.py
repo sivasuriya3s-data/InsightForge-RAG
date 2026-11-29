@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     warmup_models: bool = True  # load embedder/reranker/guardrail models in the background
 
     # Agent behaviour
+    max_concurrent_runs: int = 1  # agent runs at once; Ollama serves one request at a time
+    llm_timeout_seconds: int = 300  # per LLM call; Ollama aborts generation when we disconnect
     checkpointer: str = "postgres"  # "postgres" | "memory" (dev only; not durable)
     long_report_words: int = 250
     sql_row_limit: int = 100

@@ -8,6 +8,7 @@ from backend.agents.deps import AgentDeps
 from backend.agents.llm import LLM, OllamaLLM
 from backend.app.cache import SemanticCache, ValkeyKV
 from backend.app.config import get_settings
+from backend.app.limits import RunLimiter
 from backend.guardrails.injection import (
     CompositeInjectionScanner,
     HeuristicInjectionScanner,
@@ -56,7 +57,12 @@ def get_reranker() -> Reranker:
 @lru_cache
 def get_llm() -> LLM:
     s = get_settings()
-    return OllamaLLM(s.ollama_base_url, s.ollama_model, callbacks=get_callbacks(s))
+    return OllamaLLM(
+        s.ollama_base_url,
+        s.ollama_model,
+        callbacks=get_callbacks(s),
+        timeout=s.llm_timeout_seconds,
+    )
 
 
 def make_agent_deps() -> AgentDeps:
@@ -98,3 +104,8 @@ def get_cache() -> SemanticCache:
     return SemanticCache(
         ValkeyKV(s.valkey_url), get_embedder(), s.cache_threshold, s.cache_ttl_seconds
     )
+
+
+@lru_cache
+def get_limiter() -> RunLimiter:
+    return RunLimiter(get_settings().max_concurrent_runs)

@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from pathlib import Path
 
@@ -33,6 +34,12 @@ class IngestionPipeline:
         self.guard = guard
 
     def ingest_file(self, path: Path, filename: str | None = None) -> IngestResult:
+        content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+        existing = self.repo.find_by_hash(content_hash)
+        if existing:  # identical bytes already indexed: skip the expensive pipeline
+            return IngestResult(
+                existing.doc_id, existing.filename, existing.n_chunks, duplicate=True
+            )
         parsed = parse_document(path, filename)
         chunks = chunk_elements(parsed.elements, self.max_tokens, self.overlap_tokens)
         dropped = masked = 0
@@ -53,5 +60,5 @@ class IngestionPipeline:
         table = None
         if self.tables and Path(parsed.filename).suffix.lower() == ".csv":
             table = self.tables.load_csv(path, doc_id, parsed.filename)
-        self.repo.add(doc_id, parsed.filename, n, table)
+        self.repo.add(doc_id, parsed.filename, n, table, content_hash)
         return IngestResult(doc_id, parsed.filename, n, dropped, masked)

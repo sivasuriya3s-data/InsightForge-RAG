@@ -7,3 +7,4 @@ class IngestResponse(BaseModel):
     n_chunks: int
     n_dropped: int = 0
     n_pii_masked: int = 0
+    duplicate: bool = False

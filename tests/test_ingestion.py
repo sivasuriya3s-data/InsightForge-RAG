@@ -53,11 +53,23 @@ def test_pipeline_ingests_csv_into_qdrant(sample_csv, embedder, repo) -> None:
     assert len(p.vector[SPARSE].indices) > 0
 
 
-def test_reingest_creates_distinct_documents(sample_csv, embedder, repo) -> None:
+def test_identical_reupload_is_skipped(sample_csv, embedder, repo) -> None:
     pipeline, client = make_pipeline(embedder, repo)
     a = pipeline.ingest_file(sample_csv)
     b = pipeline.ingest_file(sample_csv)
-    assert a.doc_id != b.doc_id
+    assert not a.duplicate and b.duplicate
+    assert b.doc_id == a.doc_id and b.n_chunks == a.n_chunks
+    assert client.get_collection("docs").points_count == a.n_chunks  # nothing re-indexed
+    assert len(repo.rows) == 1
+
+
+def test_changed_file_is_indexed_as_a_new_document(sample_csv, embedder, repo) -> None:
+    pipeline, client = make_pipeline(embedder, repo)
+    a = pipeline.ingest_file(sample_csv)
+    extra = sample_csv.read_text(encoding="utf-8") + "\nr99,Q1,1"
+    sample_csv.write_text(extra, encoding="utf-8")
+    b = pipeline.ingest_file(sample_csv)
+    assert not b.duplicate and b.doc_id != a.doc_id
     assert client.get_collection("docs").points_count == a.n_chunks + b.n_chunks
 
 

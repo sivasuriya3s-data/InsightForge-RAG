@@ -48,3 +48,4 @@ class IngestResult:
     n_chunks: int
     n_dropped: int = 0  # chunks removed by the injection scanner
     n_pii_masked: int = 0  # chunks in which PII was masked
+    duplicate: bool = False  # identical file already indexed; nothing was re-processed

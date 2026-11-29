@@ -13,7 +13,8 @@ from sse_starlette.sse import EventSourceResponse
 
 from backend.app.cache import SemanticCache
 from backend.app.config import get_settings
-from backend.app.deps import get_cache, get_guardrails, get_mcp_client
+from backend.app.deps import get_cache, get_guardrails, get_limiter, get_mcp_client
+from backend.app.limits import RunLimiter
 from backend.app.schemas.query import QueryRequest, ResumeRequest
 from backend.guardrails.service import Guardrails, PromptInjectionDetected
 from backend.tools.mcp_client import MCPToolClient
@@ -39,7 +40,12 @@ def friendly_error(exc: BaseException) -> str:
             f"The language model '{model}' isn't available yet. "
             f"Pull it with: docker compose exec ollama ollama pull {model}"
         )
-    if isinstance(exc, ConnectionError | TimeoutError) or "Connect" in name or (
+    if "Timeout" in name or isinstance(exc, TimeoutError):
+        return (
+            "The language model took too long to respond. The machine may be out of memory or "
+            "busy; try again, or use a smaller model."
+        )
+    if isinstance(exc, ConnectionError) or "Connect" in name or (
         cause is not None and "Connect" in type(cause).__name__
     ):
         return (
@@ -47,6 +53,21 @@ def friendly_error(exc: BaseException) -> str:
             "Check that Ollama is running (see the status pill)."
         )
     return f"The agent run failed ({name}). The server log has the details."
+
+
+BUSY = (
+    "Another question is still being answered. Wait for it to finish, then ask again. "
+    "(The local model handles one question at a time.)"
+)
+
+
+async def _released(events: AsyncIterator[dict[str, str]], limiter: RunLimiter):
+    """Free the run slot when the stream ends for any reason, including client disconnect."""
+    try:
+        async for event in events:
+            yield event
+    finally:
+        limiter.release()
 
 
 def _event(name: str, data: dict[str, Any]) -> dict[str, str]:
@@ -92,6 +113,7 @@ async def query(
     graph=Depends(get_graph),
     guard: Guardrails = Depends(get_guardrails),
     cache: SemanticCache = Depends(get_cache),
+    limiter: RunLimiter = Depends(get_limiter),
 ) -> EventSourceResponse:
     try:
         guarded = await run_in_threadpool(guard.check_query, req.question)
@@ -115,20 +137,28 @@ async def query(
         if payload["answer"] and payload["citations"] and not req.require_approval:
             await run_in_threadpool(cache.put, question, payload)  # only grounded answers
 
+    if not limiter.try_acquire():
+        raise HTTPException(429, BUSY)
     graph_input = {"question": question, "require_approval": req.require_approval}
-    return EventSourceResponse(stream_graph(graph, graph_input, thread_id, remember))
+    stream = stream_graph(graph, graph_input, thread_id, remember)
+    return EventSourceResponse(_released(stream, limiter))
 
 
 @router.post("/query/{thread_id}/resume")
 async def resume(
-    thread_id: str, req: ResumeRequest, graph=Depends(get_graph)
+    thread_id: str,
+    req: ResumeRequest,
+    graph=Depends(get_graph),
+    limiter: RunLimiter = Depends(get_limiter),
 ) -> EventSourceResponse:
     config = {"configurable": {"thread_id": thread_id}}
     state = await graph.aget_state(config)
     if not state.next:
         raise HTTPException(409, "Thread has no pending approval")
+    if not limiter.try_acquire():
+        raise HTTPException(429, BUSY)
     cmd = Command(resume={"approved": req.approved, "feedback": req.feedback})
-    return EventSourceResponse(stream_graph(graph, cmd, thread_id))
+    return EventSourceResponse(_released(stream_graph(graph, cmd, thread_id), limiter))
 
 
 @router.get("/mcp/tools")

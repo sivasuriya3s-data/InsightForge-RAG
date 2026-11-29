@@ -189,3 +189,43 @@ async def test_mcp_tools_endpoint() -> None:
     finally:
         app.dependency_overrides.clear()
     assert resp.status_code == 200 and {t["name"] for t in resp.json()} >= {"add"}
+
+
+# ---------------- admission control ----------------
+def test_run_limiter_slots() -> None:
+    from backend.app.limits import RunLimiter
+
+    lim = RunLimiter(1)
+    assert lim.try_acquire() and not lim.try_acquire()
+    lim.release()
+    assert lim.try_acquire() and lim.free == 0
+    with pytest.raises(ValueError):
+        RunLimiter(0)
+
+
+async def test_second_question_is_refused_while_one_is_running(graph_override) -> None:
+    from backend.app.deps import get_limiter
+    from backend.app.limits import RunLimiter
+
+    graph_override(research_llm("short [1]"))
+    limiter = RunLimiter(1)
+    app.dependency_overrides[get_limiter] = lambda: limiter
+    assert limiter.try_acquire()  # simulate a run already in progress
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        busy = await c.post("/query", json={"question": "second question"})
+    assert busy.status_code == 429 and "still being answered" in busy.json()["detail"]
+    limiter.release()
+    events = await post("/query", {"question": "second question", "thread_id": "L1"})
+    assert events[-1][0] == "answer"
+    assert limiter.free == 1  # the slot is released when the stream ends
+
+
+def test_friendly_error_for_timeouts() -> None:
+    from backend.app.api.agent import friendly_error
+
+    class ReadTimeout(Exception):
+        pass
+
+    msg = friendly_error(ReadTimeout("timed out"))
+    assert "took too long" in msg
+    assert "took too long" in friendly_error(TimeoutError())

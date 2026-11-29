@@ -110,7 +110,9 @@ export default function UploadPanel() {
                 )}
                 {it.state === "done" && it.result && (
                   <span className="sub">
-                    {it.result.n_chunks} {it.result.n_chunks === 1 ? "passage" : "passages"} indexed
+                    {it.result.duplicate
+                      ? `Already indexed (${it.result.n_chunks} passages), nothing re-processed`
+                      : `${it.result.n_chunks} ${it.result.n_chunks === 1 ? "passage" : "passages"} indexed`}
                     {it.result.n_pii_masked > 0 && (
                       <>
                         <br />

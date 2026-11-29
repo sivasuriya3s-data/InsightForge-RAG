@@ -18,6 +18,7 @@ export type IngestResult = {
   n_chunks: number;
   n_dropped: number;
   n_pii_masked: number;
+  duplicate?: boolean;
 };
 
 export type AnswerEvent = {

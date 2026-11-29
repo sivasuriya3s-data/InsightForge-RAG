@@ -22,12 +22,21 @@ class OllamaLLM:
     """Ollama chat model via LangChain. Every call is traced to Langfuse when configured."""
 
     def __init__(
-        self, base_url: str, model: str, callbacks: list | None = None, reasoning: bool = False
+        self,
+        base_url: str,
+        model: str,
+        callbacks: list | None = None,
+        reasoning: bool = False,
+        timeout: float | None = 300,
     ):
         from langchain_ollama import ChatOllama
 
         self._chat = ChatOllama(
-            base_url=base_url, model=model, temperature=0, reasoning=reasoning
+            base_url=base_url,
+            model=model,
+            temperature=0,
+            reasoning=reasoning,
+            client_kwargs={"timeout": timeout},
         )
         self._callbacks = callbacks or []
 
