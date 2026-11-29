@@ -86,10 +86,16 @@ export default function UploadPanel() {
                   {it.name}
                 </span>
                 <span className="state">
-                  {it.state === "uploading" && `${it.pct}%`}
+                  {it.state === "uploading" && (it.pct >= 90 ? "Indexing" : `${it.pct}%`)}
                   {it.state === "done" && <Icon name="check" size={16} />}
                   {it.state === "error" && <Icon name="alert" size={16} />}
                 </span>
+                {it.state === "uploading" && it.pct >= 90 && (
+                  <span className="sub">
+                    Parsing and indexing. The first PDF also downloads parsing models, which can take a
+                    few minutes.
+                  </span>
+                )}
                 {it.state === "uploading" && (
                   <span
                     className="pbar"

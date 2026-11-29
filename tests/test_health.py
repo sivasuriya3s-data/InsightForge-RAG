@@ -81,3 +81,15 @@ async def test_ollama_probe_detects_missing_model(monkeypatch) -> None:
     monkeypatch.setattr(connectivity, "_http_get", lambda url: fake_get(["llama3:8b"]))
     with pytest.raises(RuntimeError, match="ollama pull qwen3:4b"):
         await connectivity.check_ollama(s)
+
+
+def test_friendly_error_messages() -> None:
+    from backend.app.api.agent import friendly_error
+
+    class ResponseError(Exception):  # mirrors ollama's, matched by name + status_code
+        status_code = 404
+
+    msg = friendly_error(ResponseError("model not found"))
+    assert "isn't available yet" in msg and "ollama pull" in msg
+    assert "Can't reach" in friendly_error(ConnectionError("refused"))
+    assert "ValueError" in friendly_error(ValueError("boom"))

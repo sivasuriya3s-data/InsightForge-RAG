@@ -88,3 +88,10 @@ def test_cache_and_guardrail_counters(cache, guard) -> None:
     assert sample("insightforge_cache_lookups_total", {"result": "hit"}) == hit0 + 1
     assert sample("insightforge_guardrail_events_total",
                   {"kind": "query_injection_blocked"}) == blocked0 + 1
+
+
+def test_tiny_pdf_is_a_valid_pdf_for_docling_warmup() -> None:
+    from backend.app.warmup import tiny_pdf
+
+    pdf = tiny_pdf()
+    assert pdf.startswith(b"%PDF-1.4") and pdf.rstrip().endswith(b"%%EOF") and b"startxref" in pdf

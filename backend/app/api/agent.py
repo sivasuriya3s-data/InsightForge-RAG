@@ -12,6 +12,7 @@ from langgraph.types import Command
 from sse_starlette.sse import EventSourceResponse
 
 from backend.app.cache import SemanticCache
+from backend.app.config import get_settings
 from backend.app.deps import get_cache, get_guardrails, get_mcp_client
 from backend.app.schemas.query import QueryRequest, ResumeRequest
 from backend.guardrails.service import Guardrails, PromptInjectionDetected
@@ -26,6 +27,26 @@ def get_graph(request: Request):
     if graph is None:
         raise HTTPException(503, "Agent graph is not initialised")
     return graph
+
+
+def friendly_error(exc: BaseException) -> str:
+    """Turn the failures users actually hit into a message that says what to do next."""
+    model = get_settings().ollama_model
+    name = type(exc).__name__
+    cause = exc.__cause__ or exc.__context__
+    if name == "ResponseError" and getattr(exc, "status_code", None) == 404:
+        return (
+            f"The language model '{model}' isn't available yet. "
+            f"Pull it with: docker compose exec ollama ollama pull {model}"
+        )
+    if isinstance(exc, ConnectionError | TimeoutError) or "Connect" in name or (
+        cause is not None and "Connect" in type(cause).__name__
+    ):
+        return (
+            "Can't reach the language model service. "
+            "Check that Ollama is running (see the status pill)."
+        )
+    return f"The agent run failed ({name}). The server log has the details."
 
 
 def _event(name: str, data: dict[str, Any]) -> dict[str, str]:
@@ -60,9 +81,9 @@ async def stream_graph(
             if on_answer:
                 await on_answer(payload)
             yield _event("answer", {"thread_id": thread_id, **payload})
-    except Exception:  # noqa: BLE001 - surfaced to the client as an event
+    except Exception as exc:  # noqa: BLE001 - surfaced to the client as an event
         log.exception("agent run failed")
-        yield _event("error", {"message": "The agent run failed. See server logs."})
+        yield _event("error", {"message": friendly_error(exc)})
 
 
 @router.post("/query")
