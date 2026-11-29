@@ -12,7 +12,21 @@ human approval before releasing long reports. Everything runs locally from one
 | ![Service status popover with a failing dependency](docs/images/connectivity.png) | ![Dark theme](docs/images/dark.png) |
 
 *Screenshots come from the real frontend running against the real API routers and agent graph with
-fake models, so no GPU or model downloads were needed to capture them.*
+fake models, so they could be captured without a GPU or model downloads.*
+
+## What makes it different
+
+- **It shows its work.** Every answer carries numbered citations. Hover or click one and the exact
+  source passage (file, page, section) lights up in the Sources panel; the Activity panel lists every
+  agent step with timing.
+- **It checks itself.** A critic pass verifies each claim against the sources and sends the answer
+  back for revision. If it still can't verify, the answer says so.
+- **Humans stay in the loop.** Long reports pause on an inline review card until you approve or
+  request changes. Nothing is released before that.
+- **Safe by default.** PII is masked before anything is embedded, stored, cached or sent to the model.
+  Prompt-injection attempts are blocked, and poisoned document chunks are dropped at ingestion.
+- **Honest connectivity.** The status pill in the app probes every backing service live and tells
+  you what to run when one is down.
 
 ## How it works
 
@@ -32,9 +46,9 @@ Full diagram: [docs/architecture.md](docs/architecture.md) · agent graph:
 [docs/agent_graph.md](docs/agent_graph.md) · design decisions: [docs/decisions.md](docs/decisions.md)
 
 **Ingestion.** Files are parsed (Docling for PDF/DOCX), chunked along section boundaries with
-page and section metadata (tables kept whole), scanned for prompt injection (poisoned chunks are
-dropped), PII-masked with Presidio, embedded with BGE-M3 (dense + sparse in one pass) and stored
-in a hybrid-search Qdrant collection. CSVs are also loaded into Postgres for SQL analysis.
+page and section metadata (tables kept whole), scanned for prompt injection, PII-masked with
+Presidio, embedded with BGE-M3 (dense + sparse in one pass) and stored in a hybrid-search Qdrant
+collection. CSVs are also loaded into Postgres for SQL analysis.
 
 **Query.** The question is PII-masked and injection-scanned, then checked against the semantic
 cache. Otherwise the agent graph runs:
@@ -50,30 +64,54 @@ cache. Otherwise the agent graph runs:
 | Critic | checks every claim against the sources and loops back to the writer (max 2); otherwise flags the answer as unverified |
 | Approval | long reports (or any query you mark) pause with `interrupt()` until a human approves or requests changes |
 
-## Quick start
+## Requirements
 
-Requires Docker with Compose v2 (on Windows: Docker inside WSL2) and about 15 GB of disk for images
-and models. A GPU is not required; the defaults are CPU-friendly.
+| | Minimum | Notes |
+|---|---|---|
+| Docker | Compose v2 | On Windows, run Docker **inside WSL2** (see [WSL notes](#windows--wsl2-notes)) |
+| RAM | **16 GB machine**, 10 GB+ for Docker/WSL | The full stack is heavy. Measured on a dev machine: Ollama with `qwen3:4b` loaded ≈ 2.8 GB, backend ≈ 1.5 GB, Langfuse web ≈ 0.7 GB, plus ClickHouse, Postgres, Qdrant and the rest |
+| Disk | ~25 GB | Images ~12 GB, models ~10 GB (BGE-M3, reranker, injection classifier, Docling, Qwen3) |
+| GPU | not required | The defaults are CPU-only, so answers are slow (see [Performance](#performance)) |
+
+If your machine is short on RAM, close other containers while using it, or run without Langfuse
+(about 2 GB) by removing it from the compose file's `backend.depends_on`.
+
+## Quick start
 
 ```bash
 cp .env.example .env
 # replace every "change-me"; generate the encryption key with: openssl rand -hex 32
-docker compose up -d --build
+sh scripts/deploy.sh                       # builds, starts, waits until healthy, runs checks
 docker compose exec ollama ollama pull qwen3:4b      # one-time, ~2.5 GB
 ```
 
-Open **http://localhost:3002**. First start downloads models in the background (BGE-M3,
-the reranker, the injection classifier) into the `model_cache` volume; the first answer is slower
-until that finishes (`docker compose logs -f backend` shows `warmup: ... ready`).
+`scripts/deploy.sh` is `docker compose up -d --build` plus a wait for every container to report
+healthy and a connectivity check. Use `sh scripts/deploy.sh --no-build` to skip the build.
+
+Open **http://localhost:3002**. The first start downloads models in the background into the
+`model_cache` volume (`docker compose logs -f backend` shows `warmup: ... ready`). The status pill in
+the app turns green when everything, including the Ollama model, is connected.
 
 | Service | URL | Notes |
 |---|---|---|
 | App | http://localhost:3002 | upload, chat, citations, approvals |
-| API | http://localhost:8000 | `/docs` for OpenAPI, `/metrics` for Prometheus |
-| Langfuse | http://localhost:3000 (`LANGFUSE_PORT`) | login with `LANGFUSE_ADMIN_EMAIL`/`PASSWORD` from `.env`; project and keys are created automatically |
-| Grafana | http://localhost:3001 | user `admin`, password `GRAFANA_ADMIN_PASSWORD`; dashboard "InsightForge overview" is pre-provisioned |
+| API | http://localhost:8000 | `/docs` OpenAPI, `/health`, `/health/deps`, `/metrics` |
+| Langfuse | http://localhost:3000 (`LANGFUSE_PORT`) | log in with `LANGFUSE_ADMIN_EMAIL` / `LANGFUSE_ADMIN_PASSWORD`; the project and API keys are created automatically |
+| Grafana | http://localhost:3001 | user `admin`, password `GRAFANA_ADMIN_PASSWORD`; "InsightForge overview" is pre-provisioned |
 | Prometheus | http://localhost:9090 | |
 | Qdrant | http://localhost:6333/dashboard | |
+| Ollama | http://localhost:11434 (`OLLAMA_PORT`) | |
+
+Ports 3000 and 11434 are common. If something else already uses them, set `LANGFUSE_PORT` and
+`OLLAMA_PORT` in `.env` (for example `3005` and `11435`) before starting.
+
+### Using the app
+
+1. **Add documents** in the Library (left). Each file shows how many passages were indexed, whether
+   PII was masked, and whether suspicious passages were dropped.
+2. **Ask a question.** Watch the Activity tab (right) as the agent works.
+3. **Verify.** Click a numbered citation in the answer to open its source passage.
+4. **Review.** Turn on "Review before release" to approve every answer. Long reports always pause.
 
 ### API
 
@@ -85,10 +123,24 @@ curl -N -X POST localhost:8000/query/<thread_id>/resume -H 'Content-Type: applic
      -d '{"approved": true}'                                        # after an `interrupt` event
 curl -X POST localhost:8000/query/naive -H 'Content-Type: application/json' \
      -d '{"question": "..."}'                                       # single-shot RAG baseline
+curl localhost:8000/health/deps                                     # probes every dependency
 ```
 
 SSE events: `thread`, `node` (agent progress), `cache_hit`, `interrupt` (approval needed),
-`answer` (text + citations), `error`.
+`answer` (text + citations), `error` (a message that says what to do next).
+
+`GET /health/deps` checks Postgres, Qdrant, Valkey, Ollama (including that the configured model is
+pulled), SearXNG and Langfuse concurrently, and returns `ok` only if all are reachable.
+
+## Performance
+
+Everything runs on CPU by default. A question triggers about five LLM calls (route, rewrite, grade,
+write, fact-check), so on a small machine an answer takes **minutes, not seconds**. That is expected
+and not benchmarked here. To speed it up: use a GPU-enabled Ollama, a smaller model, or turn off
+steps you don't need. Semantic-cache hits return instantly.
+
+The first PDF is slower still because Docling downloads its layout and table models once. The
+backend prefetches them at startup so this normally happens before you upload.
 
 ## Configuration
 
@@ -97,7 +149,8 @@ The ones you are most likely to change:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OLLAMA_MODEL` | `qwen3:4b` | generator LLM (try `qwen3:8b` or a Mistral 7B if you have the RAM) |
+| `OLLAMA_MODEL` | `qwen3:4b` | generator LLM (needs Ollama 0.6.6+; the compose file pins 0.12.6) |
+| `LANGFUSE_PORT` / `OLLAMA_PORT` | `3000` / `11434` | host ports, change if taken |
 | `CACHE_THRESHOLD` | `0.92` | cosine similarity needed for a semantic cache hit |
 | `LONG_REPORT_WORDS` | `250` | research answers at least this long require approval |
 | `INJECTION_ML_ENABLED` | `true` | LLM Guard classifier on top of the regex scanner (~700 MB model) |
@@ -106,11 +159,38 @@ The ones you are most likely to change:
 | `MCP_SERVERS` | `{}` | JSON map of MCP servers the API can list tools from |
 | `WARMUP_MODELS` | `true` | load models in the background at startup |
 
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| **Site can't be reached** (`ERR_CONNECTION_REFUSED`) | The containers aren't running. On Windows the usual cause is WSL shutting down when idle (see [WSL notes](#windows--wsl2-notes)). Run `sh scripts/deploy.sh --no-build`. |
+| Status pill: **"1 service down"** | Click it. It names the service and the fix. The most common one is `ollama`: the model isn't pulled, so run `docker compose exec ollama ollama pull qwen3:4b`. |
+| Status pill: **"API offline"** | The API didn't answer two checks in a row. It may be busy with a long LLM run on a low-memory machine, so wait a minute. If it persists, `docker compose ps` and `docker compose logs backend`. |
+| Answer fails with **"language model isn't available yet"** | Same as above: pull the model. |
+| **"Can't reach the language model service"** | Ollama isn't running. `docker compose up -d ollama`. |
+| Upload stays on **"Indexing"** | Normal for the first PDF (model download) or a large file on CPU. It times out after 15 minutes with a message. Uploading again is safe. |
+| `address already in use` on start | Another service uses the port. Set `LANGFUSE_PORT` / `OLLAMA_PORT` in `.env`. |
+| Everything is very slow, swap full | Out of memory. See [Requirements](#requirements). Close other containers or raise the WSL memory limit. |
+| Langfuse shows "unhealthy" right after start | It runs database migrations on first start, which can take a minute or two. The compose healthchecks account for this. |
+| `pull model manifest ... newer version of Ollama` | The Ollama image is too old for Qwen3. Use 0.6.6 or newer. |
+
+## Windows / WSL2 notes
+
+Run Docker inside WSL2. **WSL shuts its virtual machine down when it has no open session**, which
+stops every container with it. Because the compose services use `restart: unless-stopped`, they
+come back when WSL next starts, but the app is unreachable in between. To keep the stack up:
+
+- keep a WSL terminal open, **or** run `wsl.exe -e sleep infinity` in the background, **or**
+- set `vmIdleTimeout=-1` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run `wsl --shutdown` once.
+
+Also set `memory=` in `.wslconfig` to as much as you can spare (10 GB is a workable minimum for the
+full stack).
+
 ## Development
 
 ```bash
 uv sync                              # core + dev dependencies
-uv run pytest                        # ~140 tests, fully offline
+uv run pytest                        # ~145 tests, fully offline
 uv run ruff check .
 uv sync --group ingestion --group guardrails --group eval   # heavy groups, when you need them
 
@@ -127,6 +207,8 @@ RUN_ML_TESTS=1 uv run pytest tests/test_guardrails.py                   # real i
 
 CI definitions for Woodpecker ([.woodpecker.yml](.woodpecker.yml)) and Forgejo Actions
 ([.forgejo/workflows/ci.yml](.forgejo/workflows/ci.yml)) run lint, tests, and the frontend build.
+
+The design context (users, purpose, principles) lives in [PRODUCT.md](PRODUCT.md).
 
 ## Evaluation: naive vs agentic RAG
 
@@ -155,7 +237,7 @@ system as a dataset run to Langfuse, and rewrites `docs/results.md`.
 
 ```
 backend/
-  app/            FastAPI app, config, dependency wiring, semantic cache, API routers
+  app/            FastAPI app, config, dependency wiring, semantic cache, connectivity probes, routers
   ingestion/      parser (Docling/CSV), chunker, BGE-M3 embedder, CSV→Postgres loader, pipeline
   retrieval/      Qdrant hybrid store, RRF search, reranker
   agents/         LangGraph state, nodes/ (one function per node), prompts/, graph, checkpointer
@@ -163,19 +245,22 @@ backend/
   guardrails/     Presidio PII masking, injection scanners
   observability/  Langfuse setup, Prometheus metrics
 evals/            golden set tooling, naive baseline, RAGAS runner, report
-frontend/         Next.js app
+frontend/         Next.js app (rail, chat, inspector, status pill)
+scripts/          deploy.sh
 docker/           Dockerfile, Prometheus, Grafana (provisioned dashboard), SearXNG config
-docs/             architecture, agent graph, decisions, results
+docs/             architecture, agent graph, decisions, results, images
 tests/
 ```
 
 ## Known limitations
 
-- Answers arrive as one event per run, not token-by-token; the live trace shows agent progress.
+- Answers arrive as one event per run, not token-by-token; the Activity panel shows agent progress.
+- CPU-only inference is slow, and the full stack is memory-hungry (see [Performance](#performance)).
 - The semantic cache scans the 500 newest entries linearly. Fine for hundreds of entries, not millions.
-- `SQL` tool safety is layered (validation, read-only transaction, timeout, row limit), but a
+- The SQL tool's safety is layered (validation, read-only transaction, timeout, row limit), but a
   dedicated read-only Postgres role limited to the `csv_data` schema would be the next hardening step.
 - Small local models (4B) make weaker routers, critics and RAGAS judges than large ones; expect
   noisy evaluation scores and use a stronger `--judge-model` when you can.
-- Docling's PDF models and the BGE/LLM Guard models are downloaded on first use. Offline
-  deployments need to pre-seed the `model_cache` volume.
+- The BGE-M3 embedder is implemented directly on `transformers` rather than FlagEmbedding, because
+  FlagEmbedding's loader conflicts with the `transformers` version pinned by LLM Guard.
+- Models download on first use. Offline deployments need to pre-seed the `model_cache` volume.
