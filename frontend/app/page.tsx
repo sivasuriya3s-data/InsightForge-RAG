@@ -1,106 +1,168 @@
-"use client";
-
-import { useCallback, useRef, useState } from "react";
-import ApprovalModal from "@/components/ApprovalModal";
-import Chat, { type Message } from "@/components/Chat";
-import CitationDrawer from "@/components/CitationDrawer";
-import TraceSidebar from "@/components/TraceSidebar";
-import UploadPanel from "@/components/UploadPanel";
-import {
-  streamQuery,
-  streamResume,
-  type Citation,
-  type InterruptEvent,
-  type StreamHandlers,
-} from "@/lib/api";
-
-let nextId = 1;
-
-export default function Home() {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [steps, setSteps] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [cacheHit, setCacheHit] = useState(false);
-  const [requireApproval, setRequireApproval] = useState(false);
-  const [citation, setCitation] = useState<Citation | null>(null);
-  const [pending, setPending] = useState<InterruptEvent | null>(null);
-  const assistantId = useRef(0);
-
-  const patchAssistant = useCallback((p: Partial<Message>) => {
-    setMessages((ms) => ms.map((m) => (m.id === assistantId.current ? { ...m, ...p } : m)));
-  }, []);
-
-  const handlers = useCallback(
-    (): StreamHandlers => ({
-      onNode: (n) => setSteps((s) => [...s, n]),
-      onCacheHit: () => setCacheHit(true),
-      onInterrupt: (e) => {
-        setPending(e);
-        patchAssistant({ text: "Waiting for your approval of the report…" });
-      },
-      onAnswer: (e) => {
-        setPending(null);
-        patchAssistant({
-          text: e.answer || "(empty answer)",
-          citations: e.citations,
-          status: "done",
-          cached: e.cache_similarity !== undefined,
-        });
-      },
-      onError: (msg) => {
-        setPending(null);
-        patchAssistant({ text: msg, status: "error" });
-      },
-    }),
-    [patchAssistant],
-  );
-
-  async function send(question: string) {
-    const aid = nextId++;
-    assistantId.current = aid;
-    setSteps([]);
-    setCacheHit(false);
-    setBusy(true);
-    setMessages((ms) => [
-      ...ms,
-      { id: nextId++, role: "user", text: question, citations: [], status: "done" },
-      { id: aid, role: "assistant", text: "", citations: [], status: "pending" },
-    ]);
-    await streamQuery(question, requireApproval, handlers());
-    setBusy(false);
-  }
-
-  async function decide(approved: boolean, feedback: string) {
-    if (!pending) return;
-    setBusy(true);
-    if (!approved) setSteps([]);
-    const threadId = pending.thread_id;
-    setPending(null); // closed while the resumed run streams; a new interrupt reopens it
-    await streamResume(threadId, approved, feedback, handlers());
-    setBusy(false);
-  }
-
-  return (
-    <div className="app">
-      <aside className="side">
-        <div className="brand">InsightForge</div>
-        <UploadPanel />
-      </aside>
-      <main className="main">
-        <Chat
-          messages={messages}
-          busy={busy}
-          requireApproval={requireApproval}
-          onRequireApproval={setRequireApproval}
-          onSend={send}
-          onCite={setCitation}
-        />
-      </main>
-      <aside className="side right">
-        <TraceSidebar steps={steps} running={busy} cacheHit={cacheHit} />
-      </aside>
-      {citation && <CitationDrawer citation={citation} onClose={() => setCitation(null)} />}
-      {pending && <ApprovalModal pending={pending} busy={busy} onDecision={decide} />}
-    </div>
-  );
-}
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import Chat from "@/components/Chat";
+import { Icon } from "@/components/icons";
+import Inspector, { type Tab } from "@/components/Inspector";
+import Rail from "@/components/Rail";
+import StatusPill from "@/components/StatusPill";
+import type { Message } from "@/components/types";
+import {
+  streamQuery,
+  streamResume,
+  type Citation,
+  type StreamHandlers,
+} from "@/lib/api";
+import { useApiHealth } from "@/lib/useApiHealth";
+
+let nextId = 1;
+
+export default function Home() {
+  const health = useApiHealth();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [requireApproval, setRequireApproval] = useState(false);
+  const [tab, setTab] = useState<Tab>("activity");
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [pinnedN, setPinnedN] = useState<number | null>(null);
+  const [linkedN, setLinkedN] = useState<number | null>(null);
+  const assistantId = useRef(0);
+
+  const patch = useCallback((p: Partial<Message> | ((m: Message) => Partial<Message>)) => {
+    setMessages((ms) =>
+      ms.map((m) =>
+        m.id === assistantId.current ? { ...m, ...(typeof p === "function" ? p(m) : p) } : m,
+      ),
+    );
+  }, []);
+
+  const handlers = useCallback(
+    (): StreamHandlers => ({
+      onNode: (node) => patch((m) => ({ steps: [...m.steps, { node, at: Date.now() }] })),
+      onCacheHit: () => patch({ cached: true }),
+      onInterrupt: (review) => patch({ status: "review", review, text: "" }),
+      onAnswer: (e) => {
+        patch((m) => ({
+          text: e.answer || "(empty answer)",
+          citations: e.citations,
+          route: e.route,
+          status: "done",
+          cached: m.cached || e.cache_similarity !== undefined,
+          review: undefined,
+          endedAt: Date.now(),
+        }));
+        if (e.citations.length > 0) setTab("sources");
+      },
+      onError: (msg) => patch({ status: "error", text: msg, review: undefined, endedAt: Date.now() }),
+    }),
+    [patch],
+  );
+
+  const send = useCallback(
+    async (question: string) => {
+      const aid = nextId++;
+      assistantId.current = aid;
+      setSelectedId(aid);
+      setPinnedN(null);
+      setTab("activity");
+      setBusy(true);
+      setMessages((ms) => [
+        ...ms,
+        { id: nextId++, role: "user", text: question, citations: [], status: "done", steps: [] },
+        {
+          id: aid,
+          role: "assistant",
+          text: "",
+          citations: [],
+          status: "pending",
+          question,
+          steps: [],
+          startedAt: Date.now(),
+        },
+      ]);
+      await streamQuery(question, requireApproval, handlers());
+      setBusy(false);
+    },
+    [handlers, requireApproval],
+  );
+
+  async function decide(approved: boolean, feedback: string) {
+    const target = messages.find((m) => m.id === assistantId.current);
+    if (!target?.review) return;
+    const threadId = target.review.thread_id;
+    setBusy(true);
+    patch({ status: "pending", review: undefined, text: "" });
+    await streamResume(threadId, approved, feedback, handlers());
+    setBusy(false);
+  }
+
+  const activeMsg =
+    messages.find((m) => m.id === selectedId) ??
+    [...messages].reverse().find((m) => m.role === "assistant");
+
+  function openCitation(messageId: number, c: Citation) {
+    setSelectedId(messageId);
+    setPinnedN(c.n);
+    setTab("sources");
+    setInspectorOpen(true);
+  }
+
+  function inspect(messageId: number, t: Tab) {
+    setSelectedId(messageId);
+    setPinnedN(null);
+    setTab(t);
+    setInspectorOpen(true);
+  }
+
+  const questionCount = messages.filter((m) => m.role === "user").length;
+
+  return (
+    <div className="shell">
+      <Rail requireApproval={requireApproval} onRequireApproval={setRequireApproval} />
+      <main className="stage">
+        <header className="topbar">
+          <h1>
+            {questionCount === 0 ? (
+              <span>New conversation</span>
+            ) : (
+              <>
+                Conversation <span>· {questionCount} question{questionCount > 1 ? "s" : ""}</span>
+              </>
+            )}
+          </h1>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <button type="button" className="btn small insp-toggle" onClick={() => setInspectorOpen(true)}>
+              <Icon name="activity" size={16} /> Inspector
+            </button>
+            <StatusPill health={health} />
+          </div>
+        </header>
+        <Chat
+          messages={messages}
+          busy={busy}
+          offline={health.state === "offline"}
+          activeId={activeMsg?.id ?? null}
+          linkedN={linkedN ?? pinnedN}
+          onSend={send}
+          onRetry={(m) => m.question && send(m.question)}
+          onCite={openCitation}
+          onLink={setLinkedN}
+          onInspect={inspect}
+          onDecision={decide}
+        />
+      </main>
+      <Inspector
+        message={activeMsg}
+        tab={tab}
+        onTab={setTab}
+        pinnedN={pinnedN}
+        linkedN={linkedN}
+        onPin={setPinnedN}
+        onLink={setLinkedN}
+        open={inspectorOpen}
+        onClose={() => setInspectorOpen(false)}
+      />
+    </div>
+  );
+}

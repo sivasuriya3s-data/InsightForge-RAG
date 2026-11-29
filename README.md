@@ -5,12 +5,14 @@ A LangGraph multi-agent system retrieves, verifies, and writes **cited** answers
 human approval before releasing long reports. Everything runs locally from one
 `docker compose up`; there are no paid APIs or SaaS dependencies.
 
-| Citations with source passage | Human approval for long reports |
+| Cited answers, linked to their source | Review gate for long reports |
 |---|---|
-| ![Citation drawer](docs/images/citation.png) | ![Approval modal](docs/images/approval.png) |
+| ![Answer with benchmark citation and the source passage](docs/images/sources.png) | ![Inline review card pausing a long report](docs/images/review.png) |
+| **Live backend connectivity** | **Dark theme** |
+| ![Service status popover with a failing dependency](docs/images/connectivity.png) | ![Dark theme](docs/images/dark.png) |
 
-*Screenshots were captured from the real frontend running against the real API routes and agent
-graph with fake models (so no GPU or model downloads were needed to take them).*
+*Screenshots come from the real frontend running against the real API routers and agent graph with
+fake models, so no GPU or model downloads were needed to capture them.*
 
 ## How it works
 

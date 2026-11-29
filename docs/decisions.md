@@ -60,3 +60,11 @@
 - **Agent trace** shows a step when its node *finishes* (LangGraph `updates` stream mode); the latest step pulses while the run is active.
 - **Approval screen** opens on the `interrupt` event, rejecting requires feedback, and a revised report re-opens it. Verified in a real browser (Playwright) against the real routers and graph with fake models.
 - Port 3002 for the frontend (3000 is Langfuse, 3001 Grafana).
+
+## Phase 9: UI redesign and connectivity
+- **Direction** (impeccable seed, Operate mode): a survey-chart / atlas world applied only through type, palette, density and one signature move; navigation and controls stay standard. Chart-navy rail, warm chart-paper ground, survey-vermilion for marks, review and focus, bathymetric tint for selection; Newsreader for answers (they read like a report), Hanken Grotesk for the interface, IBM Plex Mono only for raw source passages. Light and dark themes from the same tokens.
+- **Signature move, "benchmark linking"**: every citation is a numbered survey mark linked both ways to its card in the Sources tab (hover either side to light both; click to pin and expand the full passage).
+- **No modals**: the approval gate is an inline review card in the conversation (the composer locks until you decide), and citations open in a persistent inspector instead of a drawer overlay.
+- **Inspector** with Activity (ordered agent steps with client-side elapsed time, honest because events arrive on node completion) and Sources tabs; below 1180px it becomes a slide-over panel.
+- **Connectivity**: `GET /health/deps` probes Postgres, Qdrant, Valkey, Ollama (including whether the configured model is pulled), SearXNG and Langfuse concurrently with timeouts. The UI polls `/health` every 8s and `/health/deps` every 30s, shows the state in a status pill, and disables the composer with an explanation when the API is unreachable.
+- Verified in a real browser (Playwright, 25 checks): states, keyboard focus, offline, dark, 390px mobile with no horizontal scroll. Screenshots in `docs/images`.

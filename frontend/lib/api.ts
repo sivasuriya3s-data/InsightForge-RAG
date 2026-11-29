@@ -134,3 +134,21 @@ export async function streamResume(
     if ((e as Error).name !== "AbortError") h.onError?.((e as Error).message);
   }
 }
+
+export type DepCheck = { name: string; ok: boolean; latency_ms: number; detail: string };
+export type DepsReport = { status: "ok" | "degraded"; checks: DepCheck[] };
+
+async function getJson<T>(path: string, ms: number): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(`${API_URL}${path}`, { signal: ctrl.signal, cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const fetchHealth = () => getJson<{ status: string; version: string }>("/health", 3000);
+export const fetchDeps = () => getJson<DepsReport>("/health/deps", 8000);
