@@ -59,7 +59,7 @@ services:
   # ---------- LLM + search ----------
   ollama:
     image: ollama/ollama:0.5.4
-    ports: ["11434:11434"]
+    ports: ["${OLLAMA_PORT:-11434}:11434"]
     volumes: [ollama_data:/root/.ollama]
     # CPU only (no GPU detected). Pull a model once: docker compose exec ollama ollama pull qwen3:4b
     healthcheck:
@@ -142,7 +142,8 @@ services:
       minio: { condition: service_healthy }
       langfuse-valkey: { condition: service_healthy }
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3030/api/health || exit 1"]
+      # Next/Node bind to the container hostname, not 127.0.0.1, so probe that address.
+      test: ["CMD-SHELL", "wget -q --spider http://$$(hostname):3030/api/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -163,10 +164,14 @@ services:
       LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_ADMIN_EMAIL:-admin@insightforge.local}
       LANGFUSE_INIT_USER_NAME: admin
       LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:?set in .env}
+    # The web container runs the DB migrations the worker needs, so it must NOT wait for the worker.
     depends_on:
-      langfuse-worker: { condition: service_healthy }
+      langfuse-postgres: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      langfuse-valkey: { condition: service_healthy }
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/api/public/health || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://$$(hostname):3000/api/public/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 10
