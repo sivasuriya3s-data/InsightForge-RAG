@@ -69,7 +69,7 @@ cache. Otherwise the agent graph runs:
 | | Minimum | Notes |
 |---|---|---|
 | Docker | Compose v2 | On Windows, run Docker **inside WSL2** (see [WSL notes](#windows--wsl2-notes)) |
-| RAM | **16 GB machine**, 10 GB+ for Docker/WSL | The full stack is heavy. Measured on a dev machine: Ollama with `qwen3:4b` loaded ≈ 2.8 GB, backend ≈ 1.5 GB, Langfuse web ≈ 0.7 GB, plus ClickHouse, Postgres, Qdrant and the rest |
+| RAM | **16 GB machine**, 10 GB+ for Docker/WSL | The full stack is heavy. Measured on a dev machine: Ollama with `qwen3:4b-instruct` loaded ≈ 3 GB, backend ≈ 1.5 GB, Langfuse web ≈ 0.7 GB, plus ClickHouse, Postgres, Qdrant and the rest |
 | Disk | ~25 GB | Images ~12 GB, models ~10 GB (BGE-M3, reranker, injection classifier, Docling, Qwen3) |
 | GPU | not required | The defaults are CPU-only, so answers are slow (see [Performance](#performance)) |
 
@@ -82,7 +82,7 @@ If your machine is short on RAM, close other containers while using it, or run w
 cp .env.example .env
 # replace every "change-me"; generate the encryption key with: openssl rand -hex 32
 sh scripts/deploy.sh                       # builds, starts, waits until healthy, runs checks
-docker compose exec ollama ollama pull qwen3:4b      # one-time, ~2.5 GB
+docker compose exec ollama ollama pull qwen3:4b-instruct      # one-time, ~2.5 GB
 ```
 
 `scripts/deploy.sh` is `docker compose up -d --build` plus a wait for every container to report
@@ -149,7 +149,7 @@ The ones you are most likely to change:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OLLAMA_MODEL` | `qwen3:4b` | generator LLM (needs Ollama 0.6.6+; the compose file pins 0.12.6) |
+| `OLLAMA_MODEL` | `qwen3:4b-instruct` | generator LLM. Use a **non-thinking** model: plain `qwen3:4b` writes ~350 tokens of reasoning before every answer (about 90 s per step on CPU) and ignores `think=false`. Needs Ollama 0.6.6+; the compose file pins 0.12.6 |
 | `LANGFUSE_PORT` / `OLLAMA_PORT` | `3000` / `11434` | host ports, change if taken |
 | `CACHE_THRESHOLD` | `0.92` | cosine similarity needed for a semantic cache hit |
 | `LONG_REPORT_WORDS` | `250` | research answers at least this long require approval |
@@ -164,7 +164,7 @@ The ones you are most likely to change:
 | Symptom | Cause and fix |
 |---|---|
 | **Site can't be reached** (`ERR_CONNECTION_REFUSED`) | The containers aren't running. On Windows the usual cause is WSL shutting down when idle (see [WSL notes](#windows--wsl2-notes)). Run `sh scripts/deploy.sh --no-build`. |
-| Status pill: **"1 service down"** | Click it. It names the service and the fix. The most common one is `ollama`: the model isn't pulled, so run `docker compose exec ollama ollama pull qwen3:4b`. |
+| Status pill: **"1 service down"** | Click it. It names the service and the fix. The most common one is `ollama`: the model isn't pulled, so run `docker compose exec ollama ollama pull qwen3:4b-instruct`. |
 | Status pill: **"API offline"** | The API didn't answer two checks in a row. It may be busy with a long LLM run on a low-memory machine, so wait a minute. If it persists, `docker compose ps` and `docker compose logs backend`. |
 | Answer fails with **"language model isn't available yet"** | Same as above: pull the model. |
 | **"Can't reach the language model service"** | Ollama isn't running. `docker compose up -d ollama`. |

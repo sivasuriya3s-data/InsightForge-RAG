@@ -63,9 +63,12 @@ services:
   ollama:
     restart: unless-stopped
     image: ollama/ollama:0.12.6
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: "1"  # two 3.5 GB models in a 10 GB VM crashes WSL
+      OLLAMA_NUM_PARALLEL: "1"
     ports: ["${OLLAMA_PORT:-11434}:11434"]
     volumes: [ollama_data:/root/.ollama]
-    # CPU only (no GPU detected). Pull a model once: docker compose exec ollama ollama pull qwen3:4b
+    # CPU only (no GPU detected). Pull a model once: docker compose exec ollama ollama pull qwen3:4b-instruct
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 15s
@@ -236,7 +239,7 @@ services:
       QDRANT_URL: http://qdrant:6333
       VALKEY_URL: redis://valkey:6379/0
       OLLAMA_BASE_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b-instruct}
       SEARXNG_URL: http://searxng:8080
       LANGFUSE_HOST: http://langfuse-web:3000
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?set in .env}

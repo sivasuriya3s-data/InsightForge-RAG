@@ -36,7 +36,7 @@ class Settings(BaseSettings):
 
     # LLM serving
     ollama_base_url: str = "http://ollama:11434"
-    ollama_model: str = "qwen3:4b"
+    ollama_model: str = "qwen3:4b-instruct"
 
     warmup_models: bool = True  # load embedder/reranker/guardrail models in the background
 

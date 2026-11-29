@@ -68,3 +68,9 @@
 - **Inspector** with Activity (ordered agent steps with client-side elapsed time, honest because events arrive on node completion) and Sources tabs; below 1180px it becomes a slide-over panel.
 - **Connectivity**: `GET /health/deps` probes Postgres, Qdrant, Valkey, Ollama (including whether the configured model is pulled), SearXNG and Langfuse concurrently with timeouts. The UI polls `/health` every 8s and `/health/deps` every 30s, shows the state in a status pill, and disables the composer with an explanation when the API is unreachable.
 - Verified in a real browser (Playwright, 25 checks): states, keyboard focus, offline, dark, 390px mobile with no horizontal scroll. Screenshots in `docs/images`.
+
+## Phase 10: making CPU inference usable
+- **Non-thinking model**: measured on this machine, `qwen3:4b` emits ~350 tokens of visible reasoning per call even with `think=false` (4.2 tok/s, so ~85-100 s for a one-word routing label). The default is now `qwen3:4b-instruct`. Every agent step also has a hard output cap (router 16 tokens, grader 40, rewriter 200, critic 250, writer 700).
+- **One resident model, one request at a time** (`OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_NUM_PARALLEL=1`): with `keep_alive=30m`, two 3.5 GB models in a 10 GB WSL VM crashed the VM. Agent runs are also admission-controlled (`MAX_CONCURRENT_RUNS=1`, HTTP 429 with a clear message) and each LLM call has a timeout.
+- **Idempotent uploads**: files are identified by SHA-256; an identical re-upload returns the existing document instead of re-running the (CPU-heavy) pipeline and duplicating chunks. `scripts/dedupe_documents.py` cleans up pre-existing duplicates.
+- **BGE-M3 on plain `transformers`**: FlagEmbedding's loader conflicts with the `transformers` version LLM Guard pins, so the embedder is implemented directly (dense = normalised CLS, sparse = ReLU token weights from `sparse_linear.pt`).
